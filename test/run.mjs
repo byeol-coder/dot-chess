@@ -1,11 +1,11 @@
 // node test/run.mjs
 import assert from 'node:assert/strict';
-import { parseFen, perft, legalMoves, status, sqIndex, toFen, START_FEN } from '../src/chess.js';
+import { parseFen, perft, legalMoves, status, sqIndex, toFen, START_FEN, positionKey, sqName } from '../src/chess.js';
 import { renderFrame, toDtmsHex, fromDtmsHex, renderLessonPattern, renderGlyphFrame, renderZoomFrame, PIECE_SHAPES, zoomRegion, fromViewPos } from '../src/tactile.js';
 import { Session } from '../src/session.js';
 import { Tutorial, SpecialTutorial, SPECIAL_LESSONS } from '../src/tutorial.js';
 import { LESSONS } from '../src/lessons.js';
-import { BR, coord, toHex, latin } from '../src/braille.js';
+import { BR, coord, toHex, latin, gameCells } from '../src/braille.js';
 import { createTournament, nextGame, record, standings } from '../src/tournament.js';
 import { padCommand } from '../src/pad.js';
 import { encodeGrid, newGrid } from '../dotpad-sdk/dot-tunes-link.js';
@@ -320,4 +320,24 @@ test('저장 복구: 국면·이력·양측 독립 커서·확대 모드·선택
  restored.handle('P2','UNDO');assert.equal(toFen(restored.state),toFen(s.state));
 });
 
+test('20셀: 모든 좌표·양쪽 자리·말·행동·보기 조합이 잘리지 않음',()=>{
+ let count=0;for(const seat of [0,1,2])for(const turn of ['my','op'])for(let i=0;i<64;i++)for(const piece of ['wp','wr','wn','wb','wq','wk','bp','br','bn','bb','bq','bk','st','em'])for(const action of ['pick','look','hold','go','take','no','prom','ck','wait'])for(const view of ['zoom','overview']){
+  const cells=gameCells({seat,turn,square:sqName(i),piece,action,view});assert.ok(cells.length<=20);assert.equal(toHex(cells).length,40);count++;
+ }
+ assert.equal(count,96768);
+});
+test('앙파상: 없는 폰·핀에 묶인 폰의 가짜 권리는 반복 국면에서 제외',()=>{
+ for(const fen of ['4k3/8/8/4P3/8/8/8/4K3 w - d6 0 1','k3r3/8/8/3pP3/8/8/8/4K3 w - d6 0 1']){
+  const st=parseFen(fen);assert.ok(!legalMoves(st).some(m=>m.flag==='ep'));assert.equal(positionKey(st),positionKey(parseFen(fen.replace('d6','-'))));
+ }
+ const fen='4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1';assert.notEqual(positionKey(parseFen(fen)),positionKey(parseFen(fen.replace('d6','-'))));
+ for(const bad of ['8/8/8/8/8/8/8/x7 w - - 0 1','8/8/8/8/8/8/8/8 x - - 0 1','8/8/8/8/8/8/8/8 w - z1 0 1'])assert.throws(()=>parseFen(bad));
+});
+test('20셀 실전 코드: 선택·이동 가능·이동 불가·앙파상 잡기',()=>{
+ const s=new Session({kind:'pvp'}),a=s.seat('P1');a.focus=sqIndex('e2');assert.match(s.render(a).code,/e2 wp pick/);
+ s.handle('P1','SELECT');assert.match(s.render(a).code,/e2 wp hold/);
+ a.focus=sqIndex('e4');assert.match(s.render(a).code,/e4 em go/);
+ a.focus=sqIndex('f4');assert.match(s.render(a).code,/f4 em no/);
+ const e=new Session({kind:'pvp',fen:'4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1'});e.point(sqIndex('e5'));e.seat('P1').focus=sqIndex('d6');assert.match(e.render(e.seat('P1')).code,/d6 em take/);
+});
 console.log(`\n모두 통과: ${n}개`);

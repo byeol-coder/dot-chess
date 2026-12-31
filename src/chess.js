@@ -13,7 +13,12 @@ export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0
 // variant: 'standard' | 'pawnwar'(폰만 두고 먼저 끝줄에 닿으면 승리)
 //        | 'collect'(흰 쪽만 계속 두며 판 위의 별=검은 말을 모두 모으면 성공)
 export function parseFen(fen = START_FEN, variant = 'standard') {
-  const [rows, turn, castling, ep, half, full] = fen.split(' ');
+  if(typeof fen!=='string')throw new Error('잘못된 FEN');
+  const [rows, turn, castling, ep, half, full] = fen.trim().split(/\s+/);
+  if(!rows||rows.split('/').length!==8||!rows.split('/').every(row=>/^[prnbqkPRNBQK1-8]+$/.test(row)&&[...row].reduce((n,c)=>n+(/[1-8]/.test(c)?Number(c):1),0)===8)||
+     (turn&&!['w','b'].includes(turn))||(castling&&!/^(?:-|K?Q?k?q?)$/.test(castling))||(ep&&!/^(?:-|[a-h][36])$/.test(ep))||
+     (half!==undefined&&(!/^\d+$/.test(half)||!Number.isSafeInteger(Number(half))))||(full!==undefined&&(!/^\d+$/.test(full)||Number(full)<1||!Number.isSafeInteger(Number(full))))||
+     !['standard','collect','pawnwar'].includes(variant))throw new Error('잘못된 FEN: '+fen);
   const board = [];
   for (const ch of rows) {
     if (ch === '/') continue;
@@ -45,7 +50,12 @@ export function toFen(s) {
 }
 
 // 같은 국면인지 비교할 때 쓰는 열쇠 (수 번호 제외)
-export const positionKey = (s) => toFen(s).split(' ').slice(0, 4).join(' ');
+export function positionKey(s){
+  const parts=toFen(s).split(' ').slice(0,4);
+  // 앙파상 권리가 실제 합법 수로 존재할 때만 국면 차이를 만든다.
+  if(s.ep>=0&&!legalMoves(s).some(m=>m.flag==='ep'))parts[3]='-';
+  return parts.join(' ');
+}
 
 const KNIGHT = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
 const KING = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
@@ -105,7 +115,7 @@ function pseudoMoves(s) {
         if (!inside(r + dir, f + df)) continue;
         const to = (r + dir) * 8 + f + df;
         if (board[to] && sideOf(board[to]) !== turn) push(to);
-        else if (to === s.ep) moves.push({ from, to, piece: p, capture: turn === 'w' ? 'p' : 'P', flag: 'ep' });
+        else if (to === s.ep && !board[to] && board[r*8+(f+df)]===(turn==='w'?'p':'P')) moves.push({ from, to, piece: p, capture: turn === 'w' ? 'p' : 'P', flag: 'ep' });
       }
     } else if (t === 'n' || t === 'k') {
       for (const [dr, df] of t === 'n' ? KNIGHT : KING) {

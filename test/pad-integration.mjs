@@ -18,19 +18,19 @@ globalThis.localStorage={getItem:k=>disk.get(k)??null,setItem(k,v){disk.set(k,v)
 const saves=()=>JSON.parse(disk.get('dotchess-saves-v1')||'{}');
 globalThis.matchMedia=()=>({matches:true});
 globalThis.requestAnimationFrame=()=>0;globalThis.cancelAnimationFrame=()=>{};
+const mixed=process.env.MONARCH==='1';
 let source,devices=[{address:'p1',name:'Mock 1',graphicCols:30,graphicLines:10,brailleCells:20}],frames=[];
 globalThis.EventSource=class {constructor(){source=this;this.readyState=1;this.callbacks={};}addEventListener(t,fn){this.callbacks[t]=fn;}close(){this.readyState=2;}emit(t,data){this.callbacks[t]?.({data:JSON.stringify(data)});}};
-globalThis.fetch=async(url,init)=>({ok:true,json:async()=>{
- if(url.endsWith('/connect'))return {app:'dot-tunes',devices};
- if(url.endsWith('/send')){frames.push(JSON.parse(init.body));return {};}
- return {};
-}});
+globalThis.fetch=async(url,init)=>{
+ if(url.endsWith('/send'))frames.push(JSON.parse(init.body));
+ return {ok:true,json:async()=>url.endsWith('/connect')?{app:'dot-tunes',devices}:{} };
+};
 await import('../src/app.js');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 try{
  await wait(100);
  assert.equal(get('dpLbl').textContent,'닷패드 연결됨');
- const key=async(keyCode,address='p1')=>{source.emit('key',{keyCode,address,detail:''});await wait(5);};
+ const key=async(keyCode,address='p1')=>{const k={keyCode,address,detail:''};if(mixed&&address==='p2'){const dirs={KeyFunction3:'UP',KeyFunction4:'DOWN',PanningLeft:'LEFT',PanningRight:'RIGHT'};if(dirs[keyCode])k.monarchKey='LEFT_PAD_'+dirs[keyCode];if(keyCode==='KeyFunction1'){k.keyCode='MonarchKey';k.detail='SPACE';}}source.emit('key',k);await wait(5);};
  const title=()=>get('menuTitle').textContent;
  const status=()=>get('statusText').textContent;
  await key('KeyFunction1');assert.match(title(),/기본 연습/);
@@ -75,7 +75,7 @@ try{
  await key('KeyFunction2');await key('KeyFunction2');
  assert.equal(JSON.parse(saves().cpu.snap).fen,JSON.parse(savedCPU.snap).fen);
  console.log('PASS: 자동 저장, 이어하기, 기존 저장 덮어쓰기 방지, 특수 규칙 체크·캐슬링 키 실습');
- devices.push({address:'p2',name:'Mock 2',graphicCols:30,graphicLines:10,brailleCells:20});
+ devices.push(mixed?{address:'p2',name:'Mock Monarch',model:'monarch',graphicCols:48,graphicLines:10,brailleCells:0}:{address:'p2',name:'Mock 2',graphicCols:30,graphicLines:10,brailleCells:20});
  source.emit('devices',{devices});await wait(10);
  for(let i=0;i<3;i++)await key('PanningRight');
  await key('KeyFunction1');assert.equal(get('assign').hidden,false);
@@ -86,9 +86,17 @@ try{
  await key('KeyFunction1','p2');await key('KeyFunction3','p2');await key('KeyFunction1','p2');
  assert.match(status(),/2P, 폰 h7에서 h6.*1P 차례/);
  assert.ok(frames.some(f=>f.TARGETS?.includes('p1'))&&frames.some(f=>f.TARGETS?.includes('p2')));
- assert.ok(frames.every(f=>f.GRAPHIC_HEX.length===600&&f.TEXT_HEX.length===40));
- console.log('PASS: 2대 가상 장치 F1 배정·흑백 독립 입력·개별 600/40 hex 송신');
+ assert.ok(frames.every(f=>f.GRAPHIC_HEX.length===(mixed&&f.TARGETS?.includes('p2')?960:600)&&f.TEXT_HEX.length===40));
+ assert.ok(frames.every(f=>f.TARGETS?.length===1));
+ console.log('PASS: '+(mixed?'DotPad + Monarch 혼합 600/960 hex':'DotPad 2대 600 hex')+' · 독립 입력·개별 송신');
  const savedPVP=saves().pvp;assert.equal(savedPVP.moves,2);assert.equal(JSON.parse(savedPVP.snap).fen.split(' ')[1],'w');
+ // 기기 연결 해제 중에는 수를 두거나 무를 수 없고 복귀 시 원래 판을 유지한다.
+ const second=devices.pop();source.emit('devices',{devices});await wait(30);assert.match(status(),/잠깐 멈췄어요/);
+ await key('KeyFunction1','p1');assert.equal(JSON.parse(saves().pvp.snap).fen,JSON.parse(savedPVP.snap).fen);
+ devices.push(second);source.emit('devices',{devices});await wait(30);assert.match(status(),/다시 연결/);
+ assert.equal(JSON.parse(saves().pvp.snap).fen,JSON.parse(savedPVP.snap).fen);
+ document.visibilityState='hidden';const count=frames.length;await key('KeyFunction1','p1');assert.equal(frames.length,count);document.visibilityState='visible';
+ console.log('PASS: 기기 이탈·멈춤·복귀, 숨은 탭의 키/출력 무시');
  // 새 모듈 인스턴스/DOM으로 페이지 재시작을 모사, 저장소는 그대로 유지
  elements.clear();for(const id of ['assign','actions','result','intro'])get(id).hidden=true;
  await import('../src/app.js?reload=1');await wait(120);
