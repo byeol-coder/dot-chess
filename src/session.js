@@ -9,10 +9,10 @@
 // PREV/NEXT는 보조 순차 선택, STATUS·BOARD·HELP는 게임 메뉴에서도 접근할 수 있다.
 // 음성은 다른 닷 게임처럼 스피커 하나로 함께 듣는다(체스에는 숨길 정보가 없다). 문구는 짧게.
 import { parseFen, toFen, legalMoves, makeMove, status, positionKey, sqName, sideOf, START_FEN } from './chess.js';
-import { renderBoardView, toDtmsHex, viewPos, fromViewPos, zoomRegionLabel, renderGlyphFrame, PIECE_SHAPES } from './tactile.js';
+import { renderBoardView, toDtmsHex, viewPos, fromViewPos, zoomRegionLabel, nextView, viewLabel, viewCode, renderGlyphFrame, PIECE_SHAPES } from './tactile.js';
 import { chooseMove } from './ai.js';
 import { lessonById } from './lessons.js';
-import { BR, coord, letter, toHex, latin, br, gameCells } from './braille.js';
+import { BR, coord, letter, toHex, latin, br, gameCells, beginnerGameCells } from './braille.js';
 
 const PIECE = { p: '폰', n: '나이트', b: '비숍', r: '룩', q: '퀸', k: '킹' };
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -72,7 +72,7 @@ export class Session {
 
   // ---------- 시작 안내 ----------
   start() {
-    const how = '왼쪽·오른쪽 패닝, F3 위, F4 아래로 탐색하고 F1로 말을 정해요. F2는 취소 또는 게임 메뉴. 확대판은 네 칸씩 보이고 모서리 커서는 말과 떨어져 있어요.';
+    const how = '왼쪽·오른쪽 패닝, F3 위, F4 아래로 탐색하고 F1로 말을 정해요. F2는 취소 또는 게임 메뉴. 확대판은 가로 세로 네 칸씩 보이고 모서리 커서는 말과 떨어져 있어요.';
     if (this.kind === 'lesson') this._tell(`${this.lesson.title} 배우기. ${this.lesson.rule} ${this.lesson.goal} ${how}`);
     else if (this.kind === 'cpu') this._tell(`컴퓨터와 한 판. 내가 흰 말이에요. ${how}`);
     else this._tell(`${this.names[0]} 흰 말, ${this.names[1]} 검은 말.${this.moveLimit ? ` 한 사람 ${this.moveLimit}수까지.` : ''} ${this.names[0]} 차례.`);
@@ -85,13 +85,13 @@ export class Session {
     if (!seat) return this._flush();
     const st = this.status();
     if (cmd === 'ZOOM') {
-      seat.view=seat.view==='overview'?'zoom':'overview';
-      this._tell(seat.view==='zoom'?'확대판, '+zoomRegionLabel(seat.side,seat.focus)+'. '+this._describe(seat.focus):'전체판, 점자로 된 여덟 줄. '+this._describe(seat.focus));
+      seat.view=nextView(seat.view);
+      this._tell(viewLabel(seat.view)+', '+(seat.view==='overview'?'점자로 된 여덟 줄':zoomRegionLabel(seat.side,seat.focus,seat.view))+'. '+this._describe(seat.focus));
       return this._flush();
     }
     if (cmd === 'STATUS') { this._tell(this._statusText(seat, st)); return this._flush(); }
     if (cmd === 'BOARD') { this._tell(this._boardText()); return this._flush(); }
-    if (cmd === 'HELP') { this._tell(`${this.lesson ? this.lesson.rule + ' ' : ''}패닝 좌우, F3 위, F4 아래로 탐색. F1로 선택하고 이동해요. F2는 취소 또는 게임 메뉴. 메뉴에서 4 곱하기 4 확대판과 8 곱하기 8 전체판을 전환해요. 대국은 자동 저장되고 저장하고 메뉴로에서 나갈 수 있어요. 양쪽 패닝은 현황 안내.`); return this._flush(); }
+    if (cmd === 'HELP') { this._tell(`${this.lesson ? this.lesson.rule + ' ' : ''}패닝 좌우, F3 위, F4 아래로 탐색. F1로 선택하고 이동해요. F2는 취소 또는 게임 메뉴. 메뉴에서 4 곱하기 4 확대판, 8 곱하기 8 전체판, 2 곱하기 2 초확대판을 전환하고 말 모양을 다시 배울 수 있어요. 대국은 자동 저장되고 저장하고 메뉴로에서 나갈 수 있어요. 양쪽 패닝은 현황 안내.`); return this._flush(); }
     if (cmd === 'UNDO') { if(this.paused){this._tell('닷패드를 기다리는 중이에요.');return this._flush();} if(st.over){this._tell(this._resultText(st));return this._flush();} return this._undo(); }
     // 상대 차례라도 자기 판을 탐색할 수 있다. 말 선택/이동은 자기 차례에만 가능.
     if (DIRECTIONS[cmd]) {
@@ -161,9 +161,9 @@ export class Session {
     const {col,row}=viewPos(seat.side,seat.focus), [dx,dy]=DIRECTIONS[cmd];
     const x=col+dx,y=row+dy;
     if (x<0||x>7||y<0||y>7) { this._tell('판 끝이에요. ' + this._describe(seat.focus)); return; }
-    const oldRegion=zoomRegionLabel(seat.side,seat.focus);
+    const oldRegion=zoomRegionLabel(seat.side,seat.focus,seat.view);
     seat.focus=fromViewPos(seat.side,x,y);
-    const region=zoomRegionLabel(seat.side,seat.focus);
+    const region=zoomRegionLabel(seat.side,seat.focus,seat.view);
     if(seat.view!=='overview'&&region!==oldRegion)this._tell('확대판 '+region+'.');
     if (seat.phase==='target') this._tell(seat.targets.includes(seat.focus) ? this._describeTarget(seat,seat.focus)+' 이동 가능' : this._describe(seat.focus)+' 이동 불가');
     else this._tell(this._describe(seat.focus));
@@ -336,14 +336,16 @@ export class Session {
       return { cells: [...tag, ...BR[w]], line: label + { win: '이김', lose: '짐', draw: '비김' }[w] };
     }
     const name=sqName(seat.focus),p=this.state.board[seat.focus];
-    const mode=seat.view==='overview'?'전체판':'확대판 '+zoomRegionLabel(seat.side,seat.focus);
+    const mode=viewLabel(seat.view)+(seat.view==='overview'?'':' '+zoomRegionLabel(seat.side,seat.focus,seat.view));
     const piece=seat.phase==='promo'?seat.side+PROMO[seat.promoIdx]:p?(this.collect&&sideOf(p)==='b'?'st':sideOf(p)+p.toLowerCase()):'em';
     const capture=Boolean(p)||this.state.ep===seat.focus&&this.state.board[seat.from]?.toLowerCase()==='p';
     const action=!mine?'wait':seat.phase==='promo'?'prom':seat.phase==='target'?(seat.focus===seat.from?'hold':seat.targets.includes(seat.focus)?(capture?'take':'go'):'no'):st.check?'ck':this._targetsOf(seat.focus).length?'pick':'look';
-    const cells=gameCells({seat:two?seat.no:0,turn:mine?'my':'op',square:name,piece,action,view:seat.view});
+    const data={seat:two?seat.no:0,turn:mine?'my':'op',square:name,piece,action,view:seat.view};
+    const beginner=opts.brailleMode==='korean'?beginnerGameCells(data,opts.braillePage):null;
+    const cells=beginner?.cells||gameCells(data);
     const kor={wait:'상대 차례',prom:'승급 '+PIECE[PROMO[seat.promoIdx]],hold:'선택한 말',take:'잡기 가능',go:'이동 가능',no:'이동 불가',ck:'체크',pick:'선택 가능',look:'탐색'};
     const detail=seat.phase==='promo'?name: this._describe(seat.focus);
-    return {cells,line:`${label}${mode} · ${mine?'내 차례':'상대 차례'} · ${detail} · ${kor[action]}`,code:`${two?seat.no+' ':''}${mine?'my':'op'} ${name} ${piece} ${action} ${seat.view==='overview'?'a':'z'}`};
+    return {cells,line:`${label}${mode} · ${mine?'내 차례':'상대 차례'} · ${detail} · ${kor[action]}`,code:beginner?.code||`${two?seat.no+' ':''}${mine?'my':'op'} ${name} ${piece} ${action} ${viewCode(seat.view)}`};
   }
 
   _tell(text) { if (text) this._say.push(text); }
@@ -376,7 +378,7 @@ export class Session {
     if(d.history.some(h=>!h||typeof h.fen!=='string'||!['w','b'].includes(h.side)))throw new Error('잘못된 대국 이력');
     const s = new Session({ ...opts, kind: d.kind, lesson: d.lesson, level: d.level, moveLimit: d.moveLimit, allowUndo: d.allowUndo, names: d.names, fen: d.fen, variant: d.variant });
     s.history = d.history.map((h) => ({ ...h, state: parseFen(h.fen, d.variant) }));
-    s.lastMove = d.lastMove; s.seats = d.seats.map((x) => ({ ...x, view:x.view==='overview'?'overview':'zoom',...(x.phase==='pick'?{from:-1,targets:[]}: {}) }));
+    s.lastMove = d.lastMove; s.seats = d.seats.map((x) => ({ ...x, view:['overview','ultra'].includes(x.view)?x.view:'zoom',...(x.phase==='pick'?{from:-1,targets:[]}: {}) }));
     return s;
   }
 }

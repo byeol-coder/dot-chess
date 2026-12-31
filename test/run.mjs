@@ -1,11 +1,11 @@
 // node test/run.mjs
 import assert from 'node:assert/strict';
 import { parseFen, perft, legalMoves, status, sqIndex, toFen, START_FEN, positionKey, sqName } from '../src/chess.js';
-import { renderFrame, toDtmsHex, fromDtmsHex, renderLessonPattern, renderGlyphFrame, renderZoomFrame, PIECE_SHAPES, zoomRegion, fromViewPos } from '../src/tactile.js';
+import { renderFrame, toDtmsHex, fromDtmsHex, renderLessonPattern, renderGlyphFrame, renderZoomFrame, renderUltraFrame, PIECE_SHAPES, zoomRegion, fromViewPos } from '../src/tactile.js';
 import { Session } from '../src/session.js';
 import { Tutorial, SpecialTutorial, SPECIAL_LESSONS } from '../src/tutorial.js';
 import { LESSONS } from '../src/lessons.js';
-import { BR, coord, toHex, latin, gameCells } from '../src/braille.js';
+import { BR, coord, toHex, latin, gameCells, beginnerGameCells, PIECE_KO, ACTION_KO, korean } from '../src/braille.js';
 import { createTournament, nextGame, record, standings } from '../src/tournament.js';
 import { padCommand } from '../src/pad.js';
 import { encodeGrid, newGrid } from '../dotpad-sdk/dot-tunes-link.js';
@@ -254,6 +254,7 @@ test('확대판: 64칸·흑백 방향·구역 이동, 전체판 전환은 커서
  const old=s.render(w).hex,fen=toFen(s.state);
  assert.match(s.handle('P1','ZOOM').say,/전체판/);assert.equal(w.view,'overview');assert.equal(b.view,'zoom');
  assert.notEqual(s.render(w).hex,old);assert.equal(w.focus,sqIndex('e2'));assert.equal(toFen(s.state),fen);
+ s.handle('P1','ZOOM');assert.equal(w.view,'ultra');assert.notEqual(s.render(w).hex,old);assert.equal(Session.restore(s.snapshot()).seat('P1').view,'ultra');
  s.handle('P1','ZOOM');assert.equal(s.render(w).hex,old);
  assert.equal(Session.restore(s.snapshot()).seat('P1').view,'zoom');
 });
@@ -321,10 +322,10 @@ test('저장 복구: 국면·이력·양측 독립 커서·확대 모드·선택
 });
 
 test('20셀: 모든 좌표·양쪽 자리·말·행동·보기 조합이 잘리지 않음',()=>{
- let count=0;for(const seat of [0,1,2])for(const turn of ['my','op'])for(let i=0;i<64;i++)for(const piece of ['wp','wr','wn','wb','wq','wk','bp','br','bn','bb','bq','bk','st','em'])for(const action of ['pick','look','hold','go','take','no','prom','ck','wait'])for(const view of ['zoom','overview']){
+ let count=0;for(const seat of [0,1,2])for(const turn of ['my','op'])for(let i=0;i<64;i++)for(const piece of ['wp','wr','wn','wb','wq','wk','bp','br','bn','bb','bq','bk','st','em'])for(const action of ['pick','look','hold','go','take','no','prom','ck','wait'])for(const view of ['zoom','overview','ultra']){
   const cells=gameCells({seat,turn,square:sqName(i),piece,action,view});assert.ok(cells.length<=20);assert.equal(toHex(cells).length,40);count++;
  }
- assert.equal(count,96768);
+ assert.equal(count,145152);
 });
 test('앙파상: 없는 폰·핀에 묶인 폰의 가짜 권리는 반복 국면에서 제외',()=>{
  for(const fen of ['4k3/8/8/4P3/8/8/8/4K3 w - d6 0 1','k3r3/8/8/3pP3/8/8/8/4K3 w - d6 0 1']){
@@ -339,5 +340,29 @@ test('20셀 실전 코드: 선택·이동 가능·이동 불가·앙파상 잡�
  a.focus=sqIndex('e4');assert.match(s.render(a).code,/e4 em go/);
  a.focus=sqIndex('f4');assert.match(s.render(a).code,/f4 em no/);
  const e=new Session({kind:'pvp',fen:'4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1'});e.point(sqIndex('e5'));e.seat('P1').focus=sqIndex('d6');assert.match(e.render(e.seat('P1')).code,/d6 em take/);
+});
+test('초확대판: 양쪽 시점 모든 좌표, 네 모서리와 12×12 말 격리',()=>{
+ const board=Array(64).fill(null),patterns=new Set();
+ for(const side of ['w','b'])for(let sq=0;sq<64;sq++){
+   board.fill(null);board[sq]=side==='w'?'P':'p';
+   const {row,col}=zoomRegion(side,sq,2);
+   const vr=(side==='w'?sq>>3:7-(sq>>3))-row,vc=(side==='w'?sq&7:7-(sq&7))-col;
+   const x=2+vc*28,y=vr*20,f=renderUltraFrame({board,side,focus:sq,selected:sq,myTurn:true});
+   assert.equal(f.length,2400);assert.equal(toDtmsHex(f).length,600);
+   for(const [dx,dy,sx,sy] of [[0,0,1,1],[27,0,-1,1],[0,19,1,-1],[27,19,-1,-1]])for(let d=0;d<4;d++){assert.equal(pin(f,x+dx+d*sx,y+dy),1);assert.equal(pin(f,x+dx,y+dy+d*sy),1);}
+   assert.equal(pin(f,x+3,y+7),1);assert.equal(pin(f,x+3,y+13),1);
+   for(let d=4;d<8;d++)for(let e=4;e<16;e++)assert.equal(pin(f,x+d,y+e),0);
+   assert.equal(pin(f,x+24,y+8),0);assert.equal(pin(f,59,y),1);
+ }
+ for(const piece of Object.keys(PIECE_SHAPES).filter(x=>x!=='star')){board.fill(null);board[0]=piece;const f=renderUltraFrame({board,side:'w',focus:0});patterns.add(toDtmsHex(f));assert.equal(pin(f,26,8),1);assert.equal(pin(f,26,11),1);}
+ assert.equal(patterns.size,6);
+});
+test('한글 20셀: 고정 용어 모든 상태 조합, 두 페이지 20셀 이내',()=>{
+ let count=0;
+ for(const seat of [0,1,2])for(const turn of ['my','op'])for(let i=0;i<64;i++)for(const piece of Object.keys(PIECE_KO))for(const action of Object.keys(ACTION_KO))for(const view of ['zoom','overview','ultra'])for(const page of [0,1,2]){
+   const r=beginnerGameCells({seat,turn,square:sqName(i),piece,action,view},page);assert.ok(r.cells.length<=20);assert.equal(toHex(r.cells).length,40);if(!page)assert.ok(r.code.startsWith(sqName(i)));else if(page===1)assert.ok(r.code.includes(ACTION_KO[action]));else assert.match(r.code,/판/);count++;
+ }
+ assert.equal(count,435456);
+ assert.deepEqual(korean('폰'),[...korean('포'),18]);
 });
 console.log(`\n모두 통과: ${n}개`);
