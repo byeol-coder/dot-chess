@@ -118,12 +118,12 @@ export class Session {
   // 화면에서 칸을 누름(옆에서 돕는 사람용). 지금 차례인 사람의 손으로 친다.
   point(sq) {
     const seat = this.currentMover();
-    if (!seat || this.paused) return this._flush();
+    if (!seat || this.paused || !Number.isInteger(sq) || sq<0 || sq>=64) return this._flush();
     if(seat.phase==='promo'){this._tell('바꿀 말을 먼저 고르고 F1을 눌러 주세요.');return this._flush();}
     const moves = legalMoves(this.state);
     if (seat.phase === 'target' && seat.targets.includes(sq)) { seat.focus = sq; this._main(seat); }
     else if (moves.some((m) => m.from === sq)) { seat.phase = 'pick'; seat.targets = []; seat.focus = sq; this._main(seat); }
-    else this._tell(this._describe(sq));
+    else {seat.focus=sq;this._tell(this._describe(sq)+(seat.phase==='target'?' 이동 불가':''));}
     return this._flush();
   }
 
@@ -339,13 +339,13 @@ export class Session {
     const mode=viewLabel(seat.view)+(seat.view==='overview'?'':' '+zoomRegionLabel(seat.side,seat.focus,seat.view));
     const piece=seat.phase==='promo'?seat.side+PROMO[seat.promoIdx]:p?(this.collect&&sideOf(p)==='b'?'st':sideOf(p)+p.toLowerCase()):'em';
     const capture=Boolean(p)||this.state.ep===seat.focus&&this.state.board[seat.from]?.toLowerCase()==='p';
-    const action=!mine?'wait':seat.phase==='promo'?'prom':seat.phase==='target'?(seat.focus===seat.from?'hold':seat.targets.includes(seat.focus)?(capture?'take':'go'):'no'):st.check?'ck':this._targetsOf(seat.focus).length?'pick':'look';
+    const action=!mine?'wait':seat.phase==='promo'?'prom':seat.phase==='target'?(seat.focus===seat.from?'hold':seat.targets.includes(seat.focus)?(capture?'take':'go'):'no'):this._targetsOf(seat.focus).length?'pick':st.check?'ck':'look';
     const data={seat:two?seat.no:0,turn:mine?'my':'op',square:name,piece,action,view:seat.view};
     const beginner=opts.brailleMode==='korean'?beginnerGameCells(data,opts.braillePage):null;
     const cells=beginner?.cells||gameCells(data);
     const kor={wait:'상대 차례',prom:'승급 '+PIECE[PROMO[seat.promoIdx]],hold:'선택한 말',take:'잡기 가능',go:'이동 가능',no:'이동 불가',ck:'체크',pick:'선택 가능',look:'탐색'};
     const detail=seat.phase==='promo'?name: this._describe(seat.focus);
-    return {cells,line:`${label}${mode} · ${mine?'내 차례':'상대 차례'} · ${detail} · ${kor[action]}`,code:beginner?.code||`${two?seat.no+' ':''}${mine?'my':'op'} ${name} ${piece} ${action} ${viewCode(seat.view)}`};
+    return {cells,line:`${label}${mode} · ${mine?'내 차례':'상대 차례'} · ${detail} · ${kor[action]}${st.check&&mine&&action!=='ck'?' · 체크':''}`,code:beginner?.code||`${two?seat.no+' ':''}${mine?'my':'op'} ${name} ${piece} ${action} ${viewCode(seat.view)}`};
   }
 
   _tell(text) { if (text) this._say.push(text); }
@@ -373,10 +373,20 @@ export class Session {
   static restore(json, opts = {}) {
     const d = JSON.parse(json);
     if(!d||!['cpu','lesson','pvp'].includes(d.kind)||typeof d.fen!=='string'||!Array.isArray(d.history)||!Array.isArray(d.seats)||d.seats.length!==(d.kind==='pvp'?2:1)||!Array.isArray(d.names)||d.names.length!==d.seats.length||!d.names.every(n=>typeof n==='string')||(d.kind==='lesson'&&!lessonById(d.lesson)))throw new Error('잘못된 저장 데이터');
+    if(![1,2,3].includes(d.level)||!Number.isSafeInteger(d.moveLimit)||d.moveLimit<0||d.moveLimit>10000||typeof d.allowUndo!=='boolean'||d.history.length>20000)throw new Error('잘못된 대국 설정');
     const validSq=n=>Number.isInteger(n)&&n>=0&&n<64;
     if(!d.seats.every((x,i)=>x&&x.no===i+1&&x.id==='P'+(i+1)&&x.side===(i===0?'w':'b')&&validSq(x.focus)&&['pick','target','promo'].includes(x.phase)&&Array.isArray(x.targets)&&x.targets.every(validSq)&&(x.phase==='pick'||validSq(x.from))&&Number.isInteger(x.promoIdx)&&x.promoIdx>=0&&x.promoIdx<4))throw new Error('잘못된 저장 커서');
     if(d.history.some(h=>!h||typeof h.fen!=='string'||!['w','b'].includes(h.side)))throw new Error('잘못된 대국 이력');
     const s = new Session({ ...opts, kind: d.kind, lesson: d.lesson, level: d.level, moveLimit: d.moveLimit, allowUndo: d.allowUndo, names: d.names, fen: d.fen, variant: d.variant });
+    if(s.state.variant==='standard'&&(['K','k'].some(k=>s.state.board.filter(p=>p===k).length!==1)))throw new Error('저장된 왕 위치가 올바르지 않아요');
+    if(s.solo&&s.state.turn!=='w'&&!s.status().over)throw new Error('저장된 차례가 올바르지 않아요');
+    const legal=legalMoves(s.state);
+    for(const seat of d.seats){
+      if(seat.phase==='pick')continue;
+      const moves=legal.filter(m=>m.from===seat.from);
+      const targets=[...new Set(moves.map(m=>m.to))];
+      if(seat.side!==s.state.turn||!targets.length||targets.length!==seat.targets.length||!targets.every(sq=>seat.targets.includes(sq))||(seat.phase==='promo'&&!moves.some(m=>m.to===seat.focus&&m.promo)))throw new Error('저장된 선택이 올바르지 않아요');
+    }
     s.history = d.history.map((h) => ({ ...h, state: parseFen(h.fen, d.variant) }));
     s.lastMove = d.lastMove; s.seats = d.seats.map((x) => ({ ...x, view:['overview','ultra'].includes(x.view)?x.view:'zoom',...(x.phase==='pick'?{from:-1,targets:[]}: {}) }));
     return s;
