@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseFen, perft, legalMoves, status, sqIndex, toFen, START_FEN } from '../src/chess.js';
 import { renderFrame, toDtmsHex, fromDtmsHex, renderLessonPattern, renderGlyphFrame, renderZoomFrame, PIECE_SHAPES, zoomRegion, fromViewPos } from '../src/tactile.js';
 import { Session } from '../src/session.js';
-import { Tutorial } from '../src/tutorial.js';
+import { Tutorial, SpecialTutorial, SPECIAL_LESSONS } from '../src/tutorial.js';
 import { LESSONS } from '../src/lessons.js';
 import { BR, coord, toHex, latin } from '../src/braille.js';
 import { createTournament, nextGame, record, standings } from '../src/tournament.js';
@@ -265,6 +265,59 @@ test('확대판 선택/상대/이동 표시가 말·커서 부호에 침범하�
  assert.equal(pin(f,28,24),1);assert.equal(pin(f,28,25),1);
  assert.equal(pin(f,17,25),1);
  for(const x of [8,9])for(const y of [14,15])assert.equal(pin(f,x,y),1);
+});
+
+
+test('특수 규칙 7개: 6키만으로 실제 합법 수, 잘못된 칸 거부, F2 취소, 완료',()=>{
+ function route(t,to){
+   const row=t.focus>>3,col=t.focus&7,r=to>>3,c=to&7;
+   for(let i=0;i<Math.abs(c-col);i++)t.handle(c>col?'RIGHT':'LEFT');
+   for(let i=0;i<Math.abs(r-row);i++)t.handle(r>row?'DOWN':'UP');
+ }
+ for(const l of SPECIAL_LESSONS){
+   const t=new SpecialTutorial(l.id), before=toFen(t.state);
+   assert.equal(t.render().hex.length,600);assert.equal(t.render().textHex.length,40);
+   t.handle('SELECT');assert.equal(t.stage,'target');
+   t.handle('SELECT');assert.equal(toFen(t.state),before);assert.equal(t.stage,'target');
+   t.handle('BACK');assert.equal(t.stage,'pick');
+   t.handle('SELECT');route(t,sqIndex(l.to));t.handle('SELECT');
+   if(l.id==='promo'){
+     assert.equal(t.stage,'promo');const q=t.render().hex;t.handle('RIGHT');assert.notEqual(t.render().hex,q);t.handle('SELECT');
+     assert.equal(t.state.board[sqIndex('a8')],'R');
+   }
+   assert.equal(t.stage,'done',l.id);assert.notEqual(toFen(t.state),before);
+   assert.equal(t.state.board[sqIndex(l.from)],null);
+   assert.equal(t.render().hex.length,600);assert.equal(t.render().textHex.length,40);
+   if(l.id==='castleK')assert.equal(t.state.board[sqIndex('f1')],'R');
+   if(l.id==='castleQ')assert.equal(t.state.board[sqIndex('d1')],'R');
+   if(l.id==='ep'){assert.equal(t.state.board[sqIndex('d5')],null);assert.equal(t.state.board[sqIndex('d6')],'P');}
+   if(l.id==='check')assert.equal(t.state.board[sqIndex('f1')],'K');
+   if(l.id==='mate')assert.equal(status(t.state).reason,'checkmate');
+   if(l.id==='stalemate')assert.equal(status(t.state).reason,'stalemate');
+   assert.equal(t.handle('SELECT'),'special-next');assert.equal(t.handle('BACK'),'special');
+ }
+});
+test('승급 실습: 네 가지 선택, 취소 후 재선택, 실전 승급 확대 모양',()=>{
+ for(const [i,p] of ['Q','R','B','N'].entries()){
+  const t=new SpecialTutorial('promo');t.handle('SELECT');t.handle('UP');t.handle('SELECT');t.handle('BACK');
+  assert.equal(t.stage,'target');t.handle('SELECT');assert.equal(t.stage,'promo');
+  for(let j=0;j<i;j++)t.handle('DOWN');
+  t.handle('SELECT');assert.equal(t.state.board[0],p);assert.equal(t.stage,'done');
+ }
+ const s=new Session({kind:'pvp',fen:'7k/P7/8/8/8/8/8/K7 w - - 0 1'});s.point(sqIndex('a7'));s.point(sqIndex('a8'));
+ const q=s.render(s.seat('P1')).hex;s.handle('P1','RIGHT');assert.notEqual(q,s.render(s.seat('P1')).hex);
+ const restored=Session.restore(s.snapshot());assert.equal(restored.seat('P1').phase,'promo');assert.equal(restored.seat('P1').promoIdx,1);
+ restored.handle('P1','SELECT');assert.equal(restored.state.board[0],'R');
+});
+test('저장 복구: 국면·이력·양측 독립 커서·확대 모드·선택 상태 보존',()=>{
+ const s=new Session({kind:'pvp'}),a=s.seat('P1'),b=s.seat('P2');
+ a.focus=sqIndex('e2');s.handle('P1','SELECT');s.handle('P1','UP');s.handle('P1','UP');s.handle('P1','SELECT');
+ b.focus=sqIndex('d7');s.handle('P2','SELECT');s.handle('P2','UP');s.handle('P2','ZOOM');
+ const restored=Session.restore(s.snapshot());
+ assert.equal(toFen(restored.state),toFen(s.state));assert.deepEqual(restored.seats,s.seats);assert.equal(restored.history.length,1);
+ assert.deepEqual(restored.seats.map(x=>restored.render(x).hex),s.seats.map(x=>s.render(x).hex));
+ restored.handle('P2','SELECT');assert.equal(restored.state.board[sqIndex('d6')],'p');
+ restored.handle('P2','UNDO');assert.equal(toFen(restored.state),toFen(s.state));
 });
 
 console.log(`\n모두 통과: ${n}개`);
