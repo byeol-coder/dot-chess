@@ -5,7 +5,7 @@ import { Tutorial, SpecialTutorial, SPECIAL_LESSONS } from './tutorial.js';
 import { LESSONS, lessonById } from './lessons.js';
 import { fromDtmsHex, toDtmsHex, renderGlyphFrame, renderLessonPattern, PIECE_SHAPES, nextView, viewLabel, PAD_W, PAD_H } from './tactile.js';
 import { latin, toHex, menuCells, korean, BR } from './braille.js';
-import { sideOf, sqName } from './chess.js';
+import { sideOf, sqName, legalMoves } from './chess.js';
 import { createPads } from './pad.js';
 import { createTournament, nextGame, record, standings } from './tournament.js';
 
@@ -62,8 +62,11 @@ function updatePref(key){
 }
 const savedCleared=store.get('dotchess-cleared',[]);
 const cleared=new Set(Array.isArray(savedCleared)?savedCleared:[]);
-tournament=store.get('dotchess-tournament',null);
-if(tournament&&(!Array.isArray(tournament.names)||!Array.isArray(tournament.games)||!tournament.names.every(n=>typeof n==='string')||!tournament.games.every(g=>g&&tournament.names.includes(g.white)&&tournament.names.includes(g.black)&&[null,'w','b','d'].includes(g.result))))tournament=null;
+function readTournament(){
+  const t=store.get('dotchess-tournament',null);
+  return t&&Array.isArray(t.names)&&t.names.length>=2&&t.names.length<=8&&new Set(t.names).size===t.names.length&&t.names.every(n=>typeof n==='string')&&Array.isArray(t.games)&&t.games.length===t.names.length*(t.names.length-1)/2&&t.games.every(g=>g&&g.white!==g.black&&t.names.includes(g.white)&&t.names.includes(g.black)&&[null,'w','b','d'].includes(g.result))?t:null;
+}
+tournament=readTournament();
 const SAVE_KEY='dotchess-saves-v1';
 const saveSlot=cfg=>cfg.tgame!==undefined?'tournament':cfg.kind==='lesson'?'lesson:'+cfg.lesson:cfg.kind;
 function readSaves(){
@@ -84,7 +87,7 @@ function allSaves(){
 }
 function removeSave(cfg,strict=false){
   const all=readSaves(),slot=saveSlot(cfg);
-  if(strict&&all[slot]&&all[slot].snap!==lastSavedSnap)return false;
+  if(strict&&(all[slot]?.snap??null)!==lastSavedSnap)return false;
   delete all[slot];return store.set(SAVE_KEY,all);
 }
 function saveTitle(cfg){
@@ -93,6 +96,10 @@ function saveTitle(cfg){
 let lastSavedSnap=null;
 function saveCurrent(){
   if(!session||!game||session.status().over)return true;
+  if(game.tgame!==undefined){
+    const current=store.get('dotchess-tournament',null);
+    if(current?.id!==game.tid||current.games?.[game.tgame]?.result!==null)return false;
+  }
   const snap=session.snapshot();
   const all=readSaves(),slot=saveSlot(game);
   if(lastSavedSnap!==null&&all[slot]?.snap!==lastSavedSnap)return false; // another tab saved/removed it
@@ -315,6 +322,8 @@ function openStudy(id) { studyLesson=id; open('shape'); }
 function openSpecial(id){specialTutorial=new SpecialTutorial(id);open('specialPractice');}
 function parentScreen(){return screen==='newConfirm'?(pendingGame?.kind==='cpu'?'cpu':pendingGame?.kind==='lesson'?'pattern':'menu'):(PARENT[screen]||'menu');}
 function open(next, quiet) {
+  if(next==='menu'||next==='tboard')tournament=readTournament();
+  if(next==='tboard'&&!tournament)next='menu';
   if(next==='tboard'&&tournament&&!tournament.id){tournament.id=Date.now().toString(36);store.set('dotchess-tournament',tournament);}
   if(next==='tutorial'&&!tutorial)tutorial=new Tutorial();
   if(next==='specialPractice'&&!specialTutorial)next='special';
@@ -327,7 +336,7 @@ function open(next, quiet) {
   for (const id of ['help', 'read', 'undo', 'primary']) $(id).hidden = true;
   $('pinToggle').hidden=false;
   $('menuBtn').hidden = next === 'menu';
-  $('pinwrap').classList.remove('show'); $('pinToggle').setAttribute('aria-pressed','false');
+  setPinVisibility((next==='tutorial'||next==='specialPractice')&&!pads.connected);
   $('titleArt').hidden = next !== 'menu';syncModal();
   if (next === 'menu') drawCastle();
   if (next === 'lessons') { const firstDark = LESSONS.findIndex((l) => !cleared.has(l.id)); idx = firstDark < 0 ? 0 : firstDark; }
@@ -340,6 +349,7 @@ function menuCaption(){if(screen==='tutorial'){const pos=['explore','select','ca
 function focusMenu(){ $('list').children[idx]?.querySelector?.('button')?.focus({preventScroll:true}); }
 function refresh(say) {
   const hadFocus=!!document.activeElement?.closest?.('#list [data-i]');
+  const pinFocus=!!document.activeElement?.closest?.('#pinwrap .padkeys');
   items = buildItems();
   idx = Math.min(idx, items.length - 1);
   $('menuTitle').textContent = menuCaption();
@@ -348,11 +358,10 @@ function refresh(say) {
       <span class="card"><small>${esc(it.en)}</small><b class="${screen === 'tboard' ? 'plain' : ''}">${esc(it.title)}</b><span>${esc(it.displayDesc||it.desc)}</span></span></button></li>`).join('');
   const el = $('list').children[idx];
   if(el&&(say||screen!=='menu'))el.scrollIntoView({block:'nearest'});
-  if((hadFocus||say)&&el)focusMenu();
+  if((hadFocus||say)&&el&&!pinFocus)focusMenu();
   renderSetup(); renderStandings();
   buildPins();
   const study = screen==='shape'||screen==='pattern'||screen==='tutorial'||screen==='specialPractice';
-  if((screen==='tutorial'||screen==='specialPractice')&&!pads.connected){$('pinwrap').classList.add('show');$('pinToggle').setAttribute('aria-pressed','true');}
   $('lessonVisual').hidden=!study;
   if(study) drawFrame($('lessonVisual'), menuFrame().hex);
   pushPads();
@@ -392,10 +401,10 @@ function startTournament() {
     while (names.includes(name)) name += '2';          // 같은 이름이 있으면 구별되게
     names.push(name);
   }
-  tournament = createTournament(names, setup.limit);
-  tournament.id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
-  removeSave({tgame:0});
-  store.set('dotchess-tournament', tournament);
+  const created=createTournament(names,setup.limit);
+  created.id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
+  if(!store.set('dotchess-tournament',created)){const msg='대회를 저장하지 못했어요. 저장 공간을 확인해 주세요.';$('menuTitle').textContent=msg;announceNotice(msg);return;}
+  tournament=created;removeSave({tgame:0});
   open('tboard');
 }
 
@@ -409,6 +418,11 @@ function setStatus(text, doSpeak) {
 }
 
 function startGame(cfg, snap) {
+  if(cfg.tgame!==undefined){
+    const latest=readTournament();
+    if(latest?.id!==cfg.tid||latest.games?.[cfg.tgame]?.result!==null){open(latest?'tboard':'menu');announceNotice('다른 탭에서 대회가 바뀌었어요. 최신 대진표를 확인해 주세요.');return;}
+    tournament=latest;
+  }
   // 둘이 하는 판: 닷패드가 2대 이상 붙어 있는데 아직 배정하지 않았으면 먼저 배정 창
   if (cfg.kind !== 'pvp') assigned=[];
   if (cfg.kind === 'pvp') {
@@ -421,10 +435,11 @@ function startGame(cfg, snap) {
   $('scene-menu').hidden = true; $('scene-play').hidden = false; $('result').hidden = true;syncModal();
   for (const id of ['help', 'read', 'pinToggle', 'menuBtn']) $(id).hidden = false;
   $('undo').hidden = cfg.allowUndo === false;
-  $('primary').hidden = cfg.tgame !== undefined;
+  $('primary').hidden = true; // Restart belongs in the game menu, behind confirmation.
+  $('promotion').hidden = true;
   session = snap ? Session.restore(snap, { onOutput }) : new Session({ ...cfg, onOutput });
   buildPins();
-  showPins(!pads.connected || (cfg.kind==='pvp'&&!assigned.length));   // 닷패드가 없으면 화면의 핀 미리보기로 해 볼 수 있게
+  showPins(false); // The visual board is primary. The tactile panel is on demand.
   if(!snap)showIntro(cfg);
   saveCurrent();
   const announce=()=>{if(snap){restoredMessage=true;session.handle((session.currentMover()||session.seats[0]).id,'STATUS');}else session.start();focusBoard();};
@@ -446,17 +461,40 @@ function onOutput(out) {
   restoredMessage=false;
   if (out.sound) { playSound(out.sound); notice = {}; }
   if (out.notice) { notice[out.notice] = Date.now() + 1800; setTimeout(pushPads, 1850); }
-  renderBoard(); renderHud(); pushPads();
+  renderBoard(); renderHud(); renderPromotion(); pushPads();
   const st = session.status();
   if (st.over && !resultDone) finish(st);
 }
 
-function focusBoard(){const seat=session?.currentMover()||session?.seats[0];if(seat&&$('actions').hidden&&$('assign').hidden&&$('result').hidden)$('board').querySelector?.('[data-sq="'+seat.focus+'"]')?.focus({preventScroll:true});}
+function focusBoard(){
+  const seat=session?.currentMover()||session?.seats[0];
+  if(!seat||!$('actions').hidden||!$('assign').hidden||!$('result').hidden)return;
+  if(seat.phase==='promo'&&!$('promotion').hidden)$('promotion').querySelector?.('[data-promo="'+seat.promoIdx+'"]')?.focus({preventScroll:true});
+  else $('board').querySelector?.('[data-sq="'+seat.focus+'"]')?.focus({preventScroll:true});
+}
+const PROMOTION_PIECES=['q','r','b','n'],PROMOTION_NAMES=['퀸','룩','비숍','나이트'];
+function renderPromotion(){
+  const seat=session?.currentMover(),el=$('promotion');
+  if(!seat||seat.phase!=='promo'){
+    const hadFocus=!!document.activeElement?.closest?.('#promotion');
+    el.hidden=true;if(hadFocus)focusBoard();return;
+  }
+  const wasHidden=el.hidden,hadFocus=!!document.activeElement?.closest?.('#promotion');
+  if(wasHidden)el.innerHTML='<h2>폰 승급</h2><p>바꿀 말을 선택하세요.</p><div class="promotion-options">'+PROMOTION_PIECES.map((p,i)=>'<button type="button" data-promo="'+i+'" aria-label="'+PROMOTION_NAMES[i]+'으로 승급">'+glyphSvg(GLYPHS[p],seat.side)+'<span>'+PROMOTION_NAMES[i]+'</span></button>').join('')+'</div><button type="button" class="btn promotion-cancel">취소 · F2</button>';
+  el.hidden=false;
+  for(const b of el.querySelectorAll?.('[data-promo]')||[]){
+    const selected=Number(b.dataset.promo)===seat.promoIdx;
+    b.classList.toggle('promo-selected',selected);b.setAttribute('aria-current',String(selected));b.tabIndex=selected?0:-1;
+  }
+  if(wasHidden||hadFocus)focusBoard();
+}
 function renderBoard() {
   const hadFocus=!!document.activeElement?.closest?.('#board');
   const board = session.state.board, last = session.lastMove;
   const mover = session.currentMover(), s1 = session.seat('P1'), s2 = session.seat('P2');
   const targets = mover && mover.phase !== 'pick' ? mover.targets : [];
+  const picks=mover?.phase==='pick'?new Set(legalMoves(session.state).map(m=>m.from)):new Set();
+  const epTarget=mover?.phase==='target'&&session.state.board[mover.from]?.toLowerCase()==='p'?session.state.ep:-1;
   let html = ''; const existing=$('board').children, stable=existing.length===64;
   for (let sq = 0; sq < 64; sq++) {
     const p = board[sq], cls = ['cell'];
@@ -464,14 +502,14 @@ function renderBoard() {
     if (last && (last.from === sq || last.to === sq)) cls.push('last');
     if (s1.focus === sq) cls.push('f1', mover === s1 ? 'turn1' : '');
     if (s2 && s2.focus === sq) cls.push('f2', mover === s2 ? 'turn2' : '');
-    if (targets.includes(sq)) cls.push(p?'capture-target':'target');
+    if (targets.includes(sq)) cls.push(p||sq===epTarget?'capture-target':'target');
     if(mover?.phase!=='pick' && mover?.from===sq) cls.push('selected-origin');
     if (prevBoard && last && last.to === sq && prevBoard[sq] !== p) { cls.push('arrive'); if (prevBoard[sq]) cls.push('burst'); }
     let inner = '';
     if(p)cls.push(sideOf(p)==='w'?'own-white':'own-black');
     if (p) inner = session.collect && sideOf(p) === 'b' ? glyphSvg(GLYPHS.star, 'star') : glyphSvg(GLYPHS[p.toLowerCase()], sideOf(p));
     const active=(mover||s1).focus===sq;
-    const state=[session._describe(sq),mover?.phase!=='pick'&&mover?.from===sq?'선택한 말':'',targets.includes(sq)?(p?'잡기 가능':'이동 가능'):'',mover?.phase==='target'&&!targets.includes(sq)&&mover.from!==sq?'이동 불가':'',active?'현재 커서':''].filter(Boolean).join(', ');
+    const state=[session._describe(sq),mover?.phase!=='pick'&&mover?.from===sq?'선택한 말':'',targets.includes(sq)?(p||sq===epTarget?'잡기 가능':'이동 가능'):'',picks.has(sq)?'선택 가능':'',mover?.phase==='target'&&!targets.includes(sq)&&mover.from!==sq?'이동 불가':'',active?'현재 커서':''].filter(Boolean).join(', ');
     if(p&&!(session.collect&&sideOf(p)==='b'))inner+='<span class="piece-side" aria-hidden="true">'+(sideOf(p)==='w'?'흰':'검')+'</span>';
     if(stable){const b=existing[sq];b.className=cls.join(' ');b.tabIndex=active?0:-1;if(b.getAttribute('aria-current')!==String(active))b.setAttribute('aria-current',String(active));if(b.getAttribute('aria-label')!==state)b.setAttribute('aria-label',state);if(b.innerHTML!==inner)b.innerHTML=inner;}
     else html += '<button type="button" class="'+cls.join(' ')+'" data-sq="'+sq+'" tabindex="'+(active?0:-1)+'" aria-current="'+active+'" aria-label="'+esc(state)+'">'+inner+'</button>';
@@ -547,12 +585,17 @@ function pushPads() {
     else if (shared?seat===active:seat.no===1) pads.showAll(r.hex, r.textHex);
   }
 }
+let pinSignature='';
 function buildPins() {
   const seats=session?session.seats:[{no:1}],two=seats.length===2;
-  const keys = [['LEFT','◀','','왼쪽'],['SELECT','F1','main','선택'],['RIGHT','▶','','오른쪽'],['BACK','F2','','취소 또는 메뉴'],['UP','F3 ↑','','위'],['DOWN','F4 ↓','','아래'],['STATUS','현황','','현황'],['GAME_MENU','메뉴','','게임 메뉴'],['BOARD','판 읽기','','판 전체 듣기'],...((session||screen==='tutorial'||screen==='specialPractice')?[['ZOOM','판 보기','','4×4, 8×8, 2×2 보기 전환']]:[])];
+  const zoom=!!(session||screen==='tutorial'||screen==='specialPractice'),signature=seats.length+':'+zoom;
+  if(signature===pinSignature&&$('pinwrap').innerHTML)return;
+  pinSignature=signature;
+  const keys = [['BACK','취소 F2','','취소 또는 메뉴'],['UP','↑ F3','','위'],['SELECT','선택 F1','main','선택'],['LEFT','←','','왼쪽'],['DOWN','↓ F4','','아래'],['RIGHT','→','','오른쪽'],['STATUS','현황','','현황'],['GAME_MENU','메뉴','','게임 메뉴'],['BOARD','판 읽기','','판 전체 듣기'],...(zoom?[['ZOOM','판 보기','','4×4, 8×8, 2×2 보기 전환']]:[])];
   const keyButton=(no,[cmd,label,cls,name])=>'<button type="button" class="'+cls+'" data-seat="P'+no+'" data-cmd="'+cmd+'" aria-label="'+(two?no+'P ':'')+'닷패드 '+name+' 키">'+label+'</button>';
   $('pinwrap').innerHTML = seats.map(({no})=>'<div class="pinpad" data-no="'+no+'" role="group" aria-label="'+(two?no+'P ':'')+'닷패드 조작 패널">'+
-    '<div class="pin-preview"><canvas id="pin'+no+'" width="'+PAD_W*6+'" height="'+PAD_H*6+'" aria-hidden="true"></canvas><div class="cap">'+(two?no+'P ':'')+'핀 출력 (60×40)</div></div>'+
+    '<div class="pin-header"><span class="pin-seat '+(no===1?'seat-white':'seat-black')+'">'+(two?no+'P · '+(no===1?'흰 말':'검은 말'):'닷패드 화면')+'</span><span class="pin-format">60×40</span></div>'+
+    '<div class="pin-preview"><canvas id="pin'+no+'" width="'+PAD_W*6+'" height="'+PAD_H*6+'" aria-hidden="true"></canvas></div>'+
     '<div class="pin-info"><div class="line" id="pinLine'+no+'"></div><div class="braille-code" id="pinCode'+no+'" aria-label="20셀 점자 줄의 원문"></div></div>'+
     '<div class="padkeys"><div class="padkeys-main">'+keys.slice(0,6).map(k=>keyButton(no,k)).join('')+'</div><div class="padkeys-extra">'+keys.slice(6).map(k=>keyButton(no,k)).join('')+'</div></div></div>').join('');
 }
@@ -566,33 +609,46 @@ function drawFrame(cv,hex) {
 }
 function drawPin(no,r) {
   const cv=$('pin'+no);if(!cv||!$('pinwrap').classList.contains('show')) return;
-  drawFrame(cv,r.hex);$('pinLine'+no).textContent=r.line||' ';$('pinCode'+no).textContent=r.code?'20셀: '+r.code:'';
+  drawFrame(cv,r.hex);$('pinLine'+no).textContent=(r.line||' ').replace(/^\s*[12]P\s+/,'');$('pinCode'+no).textContent=r.code?'20셀: '+r.code:'';
+}
+function setPinVisibility(on){
+  $('pinwrap').classList.toggle('show', on);
+  $('pinToggle').setAttribute('aria-pressed',String(on));
+  $('pinToggle').setAttribute('aria-expanded',String(on));
+  $('pinToggleLabel').textContent=on?'패널 닫기':'닷패드 화면';
 }
 function showPins(on) {
-  $('pinwrap').classList.toggle('show', on);
-  $('pinToggle').setAttribute('aria-pressed', String(on));
+  setPinVisibility(on);
   if (on) pushPads();
 }
 
 // 판이 끝났을 때: 기록하고 결과 창을 띄운다
 function finish(st) {
   resultDone = true;
-  removeSave(game,true);
+  let recordOK=true;
   const won = session.won(st);
   if (game.kind === 'lesson' && won) cleared.add(game.lesson);
   if (game.kind === 'cpu' && won) cleared.add('cpu');
+  const latestCleared=store.get('dotchess-cleared',[]);
+  if(Array.isArray(latestCleared))for(const key of latestCleared)cleared.add(key);
   store.set('dotchess-cleared', [...cleared]);
   if (game.tgame !== undefined) {
+    // Never replace a tournament created or finished in a second tab.
+    const latest=store.get('dotchess-tournament',null),saved=readSaves().tournament;
     const m = session.material();
-    record(tournament, game.tgame, st.winner || 'd', st.reason === 'limit' ? `${m.w}:${m.b}` : st.reason);
-    store.set('dotchess-tournament', tournament);
-  }
+    if(latest?.id===game.tid&&latest.games?.[game.tgame]?.result===null&&(saved?.snap??null)===lastSavedSnap){
+      record(latest,game.tgame,st.winner||'d',st.reason==='limit'?`${m.w}:${m.b}`:st.reason);
+      recordOK=store.set('dotchess-tournament',latest);
+      if(recordOK){tournament=latest;removeSave(game,true);}
+    }else recordOK=false;
+  }else recordOK=removeSave(game,true);
   const solo = session.solo;
   $('resultIcon').innerHTML = glyphSvg(game.tgame !== undefined ? GLYPHS.cup : game.kind === 'lesson' ? GLYPHS[session.lesson.piece] : GLYPHS.k);
   $('resultEn').textContent = !st.winner ? 'DRAW' : solo ? (won ? (game.kind === 'lesson' ? 'CLEAR' : 'VICTORY') : 'TRY AGAIN') : 'VICTORY';
   $('resultTitle').textContent = !st.winner ? '비겼어요' : solo ? (won ? (game.kind === 'lesson' ? '성공!' : '내가 이겼어요!') : (game.kind === 'lesson' ? '막혔어요' : '컴퓨터가 이겼어요')) : `${session.names[st.winner === 'w' ? 0 : 1]} 승리!`;
   const m = session.material();
-  $('resultText').textContent = game.kind === 'lesson' ? `${session.movesBy('w')}수` : st.reason === 'checkmate' ? '체크메이트' : st.reason === 'limit' ? `수를 다 뒀어요 · 점수 ${m.w} : ${m.b}` : `점수 ${m.w} : ${m.b}`;
+  $('resultText').textContent = (game.kind === 'lesson' ? `${session.movesBy('w')}수` : st.reason === 'checkmate' ? '체크메이트' : st.reason==='stalemate'?'스테일메이트 · 합법적인 수가 없어요':st.reason==='material'?'무승부 · 체크메이트 불가능':st.reason==='fifty'?'무승부 · 50수 규칙':st.reason==='repetition'?'무승부 · 같은 국면 3회':st.reason === 'limit' ? `수를 다 뒀어요 · 점수 ${m.w} : ${m.b}` : `점수 ${m.w} : ${m.b}`)+(recordOK?'':' · 저장 충돌 또는 저장 공간 오류. 기존 기록을 보존했어요.');
+  if(!recordOK)announceNotice('결과를 저장하지 못했어요. 다른 탭이나 저장 공간을 확인해 주세요. 기존 기록은 유지했어요.');
   $('resultTitle').classList.toggle('plain', game.kind === 'pvp');
   $('resultAgain').hidden = game.tgame !== undefined;
   $('resultNext').textContent = game.tgame !== undefined ? '대진표로' : game.kind === 'lesson' && won ? '다음' : game.kind === 'pvp' ? '색 바꿔 한 판 더' : '한 판 더';
@@ -651,7 +707,7 @@ function showActions(id) {
     {en:'board',title:'판 전체 듣기',act:()=>{closeActions();session.handle(id,'BOARD');}},
     {en:'help',title:'게임 방법',act:()=>{closeActions();session.handle(id,'HELP');}},
     ...(session.allowUndo?[{en:'undo',title:'무르기',act:()=>{closeActions();session.handle(id,'UNDO');}}]:[]),
-    ...(game.tgame===undefined?[{en:'restart',title:'다시 하기',act:()=>{closeActions();startGame(game);}}]:[]),
+    ...(game.tgame===undefined?[{en:'restart',title:'다시 하기',act:showRestartConfirm}]:[]),
     ...(game.kind==='pvp'&&pads.devices().length>=2?[{en:'assign',title:'촉각 기기 다시 배정',act:()=>{closeActions();openAssign(game,null,true);}}]:[]),
     ...(session.paused&&pads.devices().length>=1?[{en:'share',title:'한 대로 이어하기',act:()=>{closeActions();assigned=[];session.paused=false;setStatus('한 대로 번갈아 이어서 해요.');showPins(true);pushPads();}}]:[]),
     {en:'review',title:'말 모양 다시 보기',act:()=>showReview()},
@@ -662,6 +718,17 @@ function showActions(id) {
 }
 function showSubActions(title,list,back,index=0){
   actionTitle=title;actionItems=list;actionBack=back;actionIdx=index;refreshActions();
+}
+function showRestartConfirm(){
+  if(!session||game.tgame!==undefined)return;
+  if(!actionOwner)showActions((session.currentMover()||session.seats[0]).id);
+  showSubActions('새 판을 시작할까요?',[
+    {en:'continue',title:'현재 대국 계속하기',desc:'현재 판을 유지합니다.',act:closeActions},
+    {en:'restart',title:'새 판 시작',desc:'현재 대국과 자동 저장을 지우고 처음부터 시작합니다.',act:()=>{
+      if(!saveCurrent()){closeActions();setStatus('다른 탭의 저장 내용 또는 저장 공간을 확인해 주세요. 현재 판은 유지했어요.');return;}
+      const cfg=game;closeActions();startGame(cfg);
+    }}
+  ],()=>showActions(actionSeat));
 }
 function showSettingsAction(){showSubActions('접근성 설정',settingsItems(true),()=>showActions(actionSeat));}
 function showGuideAction(){showSubActions('점자 읽는 법',[{en:'guide',title:'설정으로 돌아가기',desc:BRAILLE_GUIDE,act:showSettingsAction}],showSettingsAction);}
@@ -684,7 +751,7 @@ function refreshActions(rebuild=true,focus=true) {
   const t=actionTitle+'. '+(actionIdx+1)+'번 '+it.title+'. '+(it.desc||'')+' F1 선택, F2 '+(actionBack?'뒤로':'계속하기')+'.';
   $('actionHelp').textContent=t;
   $('actionVisual').hidden=!it.frame;if(it.frame)drawFrame($('actionVisual'),toDtmsHex(it.frame));
-  if(focus)$('actionList').querySelector?.('[data-action="'+actionIdx+'"]')?.focus({preventScroll:true});
+  if(focus){const b=$('actionList').querySelector?.('[data-action="'+actionIdx+'"]');b?.focus({preventScroll:true});b?.scrollIntoView({block:'nearest'});}
   setStatus(t,false);speak(t);pushPads();
 }
 function tutorialCommand(cmd) {
@@ -732,7 +799,7 @@ function command(cmd, seatId) {
   }
   const seat=session.seat(id);
   if((cmd==='GAME_MENU'||(cmd==='BACK'&&seat?.phase==='pick')) && (seat===session.currentMover()||session.paused)) {showActions(id);return;}
-  if(cmd==='NEW') { if(game.tgame!==undefined) speak('대회 경기는 다시 시작할 수 없어요.'); else startGame(game); return; }
+  if(cmd==='NEW') { if(game.tgame!==undefined) speak('대회 경기는 다시 시작할 수 없어요.'); else showRestartConfirm(); return; }
   if(prefs.voice==='reader'&&['STATUS','HELP','BOARD'].includes(cmd))$('statusText').textContent='';
   if(prefs.braille==='korean'&&cmd==='STATUS')braillePages[id]=((braillePages[id]||0)+1)%3;else if(cmd!=='HELP'&&cmd!=='BOARD')braillePages[id]=0;
   session.handle(id,cmd==='MAIN'?'SELECT':cmd);
@@ -848,9 +915,15 @@ $('list').addEventListener('focusin',e=>{const b=e.target.closest('[data-i]');if
   $('menuTitle').textContent=menuCaption();pushPads();
 });
 $('setup').addEventListener('input', (e) => { const m = /^name(\d)$/.exec(e.target.id); if (m) setup.names[Number(m[1])] = e.target.value; });
-$('primary').addEventListener('click', () => { wakeAudio(); startGame(game); });
+$('primary').addEventListener('click', () => { wakeAudio(); showRestartConfirm(); });
 $('menuBtn').addEventListener('click', () => { if (screen === 'play') showActions((session.currentMover()||session.seats[0]).id); else open(parentScreen()); });
 $('board').addEventListener('click', (e) => { const b = e.target.closest('[data-sq]'); if (b && session && !actionOwner && $('assign').hidden && $('result').hidden && Date.now() >= tagUntil) { wakeAudio(); hideIntro(); session.point(Number(b.dataset.sq)); } });
+$('promotion').addEventListener('click',e=>{
+  const seat=session?.currentMover();if(!seat||seat.phase!=='promo'||actionOwner||session.paused)return;
+  const b=e.target.closest('[data-promo]');
+  if(b){seat.promoIdx=Number(b.dataset.promo);command('SELECT',seat.id);focusBoard();}
+  else if(e.target.closest('.promotion-cancel')){command('BACK',seat.id);focusBoard();}
+});
 $('pinwrap').addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b) command(b.dataset.cmd, b.dataset.seat); });
 $('actionList').addEventListener('focusin',e=>{const b=e.target.closest('[data-action]');if(b&&Number(b.dataset.action)!==actionIdx){actionIdx=Number(b.dataset.action);refreshActions(false,false);}});
 $('actionList').addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b){actionIdx=Number(b.dataset.action);actionItems[actionIdx]?.act();}});
@@ -874,7 +947,7 @@ $('assign').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key 
 $('result').addEventListener('focusin',e=>{const i=resultOptions().indexOf(e.target.id);if(i>=0&&i!==resultIdx){resultIdx=i;refreshResult();}});
 $('resultNext').addEventListener('click', advance);
 $('resultAgain').addEventListener('click', () => startGame(game));
-$('resultMenu').addEventListener('click', () => open(game.tgame !== undefined ? 'tboard' : 'menu'));
+$('resultMenu').addEventListener('click', leaveGame);
 
 // 키보드는 보조 입력이며 물리 닷패드 기본 6키만으로 진행 가능.
 const KEYMAP = { ArrowLeft:'LEFT',ArrowUp:'UP',ArrowRight:'RIGHT',ArrowDown:'DOWN',Enter:'SELECT',' ':'SELECT',
@@ -885,12 +958,13 @@ document.addEventListener('keydown', (e) => {
   if (!cmd) return;
   if(e.repeat && ['SELECT','BACK','GAME_MENU'].includes(cmd)) {e.preventDefault();return;}
   const fkey = /^F\d$/.test(e.key);
-  if (e.target.matches && e.target.matches('input') && !fkey && e.key !== 'Enter') return;       // 이름을 적는 중
-  const onControl = e.target.closest && e.target.closest('select, .controls .btn, .assign .btn, .padkeys button');
+  if (e.target.matches && e.target.matches('input') && !fkey) return;       // 이름을 적는 중
+  const onControl = e.target.closest && e.target.closest('select, .controls .btn, .assign .btn, .padkeys button, .promotion-cancel');
   if (onControl && !fkey && (e.key==='Enter'||e.key===' '||e.target.closest('select'))) return;   // 단추에 초점이 있으면 그 단추의 기본 동작 (F1~F4 는 언제나 게임 키)
   document.body.classList.add('kbd');
   e.preventDefault();
   command(cmd);
+  if(screen==='play'&&['LEFT','RIGHT','UP','DOWN','SELECT','PREV','NEXT'].includes(cmd))focusBoard();
 });
 document.addEventListener('visibilitychange',()=>{if(pageActive())pushPads();else window.TW_TTS?.stop();});
 document.addEventListener('pointerdown', () => document.body.classList.remove('kbd'));
