@@ -44,7 +44,8 @@ try{
  await key('KeyFunction1');for(let i=0;i<4;i++)await key('KeyFunction3');await key('KeyFunction1');assert.match(status(),/룩 a1에서 a5/);
  await key('KeyFunction2');assert.equal(get('actions').hidden,false);
  await key('PanningRight');await key('KeyFunction1');assert.match(status(),/전체판/);const overview=window.getDotpadFrame();
- await key('KeyFunction2');await key('PanningRight');await key('KeyFunction1');assert.match(status(),/확대판/);assert.notEqual(window.getDotpadFrame(),overview);
+ await key('KeyFunction2');await key('PanningRight');await key('KeyFunction1');assert.match(status(),/초확대판/);assert.notEqual(window.getDotpadFrame(),overview);
+ await key('KeyFunction2');await key('PanningRight');await key('KeyFunction1');assert.match(status(),/4×4 확대판/);
  await key('KeyFunction2');await key('PanningLeft');await key('KeyFunction1');assert.match(title(),/말 배우기/);
  await key('KeyFunction2');await key('PanningRight');await key('PanningRight');await key('KeyFunction1');await key('KeyFunction1');
  assert.match(status(),/컴퓨터와 한 판/);
@@ -52,6 +53,16 @@ try{
  await key('KeyFunction3');await key('KeyFunction3');await key('KeyFunction1');assert.match(status(),/폰 e2에서 e4/);
  console.log('PASS: 1대 가상 장치 키만으로 기본 연습 완료 → 룩 외형/이동판 → 룩 별 잡기 → F2 메뉴 → CPU e2~e4');
  const savedCPU=saves().cpu;assert.ok(savedCPU);assert.equal(savedCPU.moves,2);
+ await key('KeyFunction2');for(let i=0;i<3;i++)await key('PanningLeft');await key('KeyFunction1');assert.match(get('actionTitle').textContent,/말 모양 복습/);
+ const reviewFrame=window.getDotpadFrame();await key('PanningRight');assert.notEqual(window.getDotpadFrame(),reviewFrame);
+ await key('KeyFunction1');assert.match(get('actionTitle').textContent,/이동 방향/);
+ await key('KeyFunction2');await key('KeyFunction2');await key('KeyFunction2');
+ assert.equal(saves().cpu.snap,savedCPU.snap);
+ await key('KeyFunction2');await key('PanningLeft');await key('PanningLeft');await key('KeyFunction1');assert.match(get('actionTitle').textContent,/접근성 설정/);
+ await key('KeyFunction1');assert.ok(document.body.classList.contains('high-contrast'));
+ for(let i=0;i<5;i++)await key('PanningRight');await key('KeyFunction1');assert.equal(JSON.parse(disk.get('dotchess-accessibility-v1')).braille,'korean');
+ await key('KeyFunction2');await key('KeyFunction2');assert.equal(saves().cpu.snap,savedCPU.snap);
+ console.log('PASS: 대국 중 말 모양 복습·이동 지도·설정 변경 후 동일 저장 국면');
  await key('KeyFunction2');await key('PanningLeft');await key('KeyFunction1');
  assert.match(get('list').innerHTML,/저장된 대국 이어하기/);
  // 메뉴에서 가장 최근 저장판을 F1로 복구, 동일 FEN 및 핀 상태.
