@@ -40,10 +40,12 @@ export class Tutorial {
     }
     return null;
   }
-  render(mode='english'){
+  get visual(){
     const board=Array(64).fill(null);board[this.moved?DEST:PAWN]='P';
-    const targets=this.stage==='move'?[sqIndex('e3'),DEST]:[];
-    const frame=renderBoardView({view:this.view,board,side:'w',focus:this.focus,selected:this.selected?PAWN:-1,targets,myTurn:true});
+    return {view:this.view,board,side:'w',focus:this.focus,selected:this.selected?PAWN:-1,targets:this.stage==='move'?[sqIndex('e3'),DEST]:[],myTurn:true};
+  }
+  render(mode='english'){
+    const frame=renderBoardView(this.visual);
     const label=mode==='korean'?({explore:'폰 찾기',select:'선택',cancel:'취소',selectAgain:'다시 선택',move:'이동',done:'완료',pick:'선택',target:'이동',promo:NAMES[PROMOTIONS[this.promo]]}[this.stage]):this.info.label;
     return {hex:toDtmsHex(frame),textHex:toHex([...coord(sqName(this.focus)),0,...(mode==='korean'?korean(label):latin(label))]),line:viewLabel(this.view)+(this.view==='overview'?'':' '+zoomRegionLabel('w',this.focus,this.view))+' · '+sqName(this.focus),code:sqName(this.focus)+' '+label};
   }
@@ -113,9 +115,12 @@ export class SpecialTutorial{
    return null;
  }
  apply(move){this.state=makeMove(this.state,move);this.stage='done';this.note=move.promo?NAMES[move.promo]+'으로 승급했어요.':this.lesson.result;}
- render(mode='english'){
+ get visual(){
    const moving=this.stage==='target';
-   const frame=this.stage==='promo'?renderGlyphFrame(PIECE_SHAPES[PROMOTIONS[this.promo]]):renderBoardView({view:this.view,board:this.state.board,side:'w',focus:this.focus,selected:moving?this.from:-1,targets:moving?[...new Set(this.candidates.map(m=>m.to))]:[],myTurn:this.stage!=='done'});
+   return {view:this.view,board:this.state.board,side:'w',focus:this.focus,selected:moving?this.from:-1,targets:moving?[...new Set(this.candidates.map(m=>m.to))]:[],myTurn:this.stage!=='done'};
+ }
+ render(mode='english'){
+   const frame=this.stage==='promo'?renderGlyphFrame(PIECE_SHAPES[PROMOTIONS[this.promo]]):renderBoardView(this.visual);
    const label=mode==='korean'?({explore:'폰 찾기',select:'선택',cancel:'취소',selectAgain:'다시 선택',move:'이동',done:'완료',pick:'선택',target:'이동',promo:NAMES[PROMOTIONS[this.promo]]}[this.stage]):this.info.label;
     return {hex:toDtmsHex(frame),textHex:toHex([...coord(sqName(this.focus)),0,...(mode==='korean'?korean(label):latin(label))]),line:viewLabel(this.view)+(this.view==='overview'?'':' '+zoomRegionLabel('w',this.focus,this.view))+' · '+sqName(this.focus),code:sqName(this.focus)+' '+label};
  }

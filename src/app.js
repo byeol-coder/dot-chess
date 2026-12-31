@@ -3,7 +3,7 @@
 import { Session } from './session.js';
 import { Tutorial, SpecialTutorial, SPECIAL_LESSONS } from './tutorial.js';
 import { LESSONS, lessonById } from './lessons.js';
-import { fromDtmsHex, toDtmsHex, renderGlyphFrame, renderLessonPattern, PIECE_SHAPES, nextView, viewLabel, PAD_W, PAD_H } from './tactile.js';
+import { fromDtmsHex, toDtmsHex, renderGlyphFrame, renderLessonPattern, PIECE_SHAPES, nextView, viewLabel, zoomRegion, PAD_W, PAD_H } from './tactile.js';
 import { latin, toHex, menuCells, korean, BR } from './braille.js';
 import { sideOf, sqName, legalMoves } from './chess.js';
 import { createPads } from './pad.js';
@@ -183,8 +183,8 @@ function castlePixel(x,y){
     value=null;
   return value;
 }
-function drawCastle(){
-  const cv=$('castle'),g=cv.getContext('2d'),s=cv.width/SCENE_W;
+function drawCastle(cv=$('castle')){
+  const g=cv.getContext('2d'),s=cv.width/SCENE_W;
   g.clearRect(0,0,cv.width,cv.height);
   const dot=(x,y,r,color,alpha=1)=>{
     g.globalAlpha=Math.max(0,Math.min(1,alpha));g.fillStyle=color;g.beginPath();
@@ -331,13 +331,15 @@ function open(next, quiet) {
   if ((next==='shape'||next==='pattern') && !lessonById(studyLesson)) next='lessons';
   actionOwner=null; $('actions').hidden=true;
   screen = next; idx = 0; session = null; game = null;
-  $('scene-menu').dataset.screen = next;
+  $('scene-menu').dataset.screen = next; $('scene-menu').scrollTop=0; $('stage').scrollTop=0;
   $('scene-menu').hidden = false; $('scene-play').hidden = true; $('result').hidden = true; hideIntro();
   for (const id of ['help', 'read', 'undo', 'primary']) $(id).hidden = true;
   $('pinToggle').hidden=false;
   $('menuBtn').hidden = next === 'menu';
   setPinVisibility((next==='tutorial'||next==='specialPractice')&&!pads.connected);
   $('titleArt').hidden = next !== 'menu';syncModal();
+  $('arenaBackdrop').hidden=!['tutorial','specialPractice','shape','pattern'].includes(next);
+  if(!$('arenaBackdrop').hidden) drawCastle($('arenaBackdrop'));
   if (next === 'menu') drawCastle();
   if (next === 'lessons') { const firstDark = LESSONS.findIndex((l) => !cleared.has(l.id)); idx = firstDark < 0 ? 0 : firstDark; }
   refresh();
@@ -357,15 +359,50 @@ function refresh(say) {
       <span class="lantern">${glyphSvg(it.glyph)}</span>
       <span class="card"><small>${esc(it.en)}</small><b class="${screen === 'tboard' ? 'plain' : ''}">${esc(it.title)}</b><span>${esc(it.displayDesc||it.desc)}</span></span></button></li>`).join('');
   const el = $('list').children[idx];
-  if(el&&(say||screen!=='menu'))el.scrollIntoView({block:'nearest'});
+  if(el&&(say||screen!=='menu')&&!['tutorial','specialPractice'].includes(screen))el.scrollIntoView({block:'nearest'});
   if((hadFocus||say)&&el&&!pinFocus)focusMenu();
   renderSetup(); renderStandings();
   buildPins();
-  const study = screen==='shape'||screen==='pattern'||screen==='tutorial'||screen==='specialPractice';
+  const practice=screen==='tutorial'||screen==='specialPractice';
+  const study = screen==='shape'||screen==='pattern';
   $('lessonVisual').hidden=!study;
+  $('practiceArena').hidden=!practice;
+  $('practiceProgress').hidden=!practice;
   if(study) drawFrame($('lessonVisual'), menuFrame().hex);
+  if(practice) renderPractice();
   pushPads();
   if (say) speak(itemLabel(items[idx]));
+}
+// Sighted learners see a traditional coordinate board. The exact device
+// frame remains available in the optional tactile panel, driven by the same state.
+function renderPractice(){
+  const basic=screen==='tutorial',active=basic?tutorial:specialTutorial;
+  const {board,focus,selected,targets,view}=active.visual;
+  const size=view==='overview'?8:view==='ultra'?2:4,region=zoomRegion('w',focus,size);
+  let html='';
+  for(let sq=0;sq<64;sq++){
+    const p=board[sq],row=sq>>3,col=sq&7,cls=['cell','practice-square'];
+    if((row+col)%2===0)cls.push('light');
+    if(row>=region.row&&row<region.row+size&&col>=region.col&&col<region.col+size){
+      cls.push('in-region');
+      if(size<8){if(row===region.row)cls.push('region-top');if(row===region.row+size-1)cls.push('region-bottom');if(col===region.col)cls.push('region-left');if(col===region.col+size-1)cls.push('region-right');}
+    }
+    if(sq===focus)cls.push('f1','turn1');
+    if(sq===selected)cls.push('selected-origin');
+    if(targets.includes(sq))cls.push(p?'capture-target':'target');
+    let icon=p?glyphSvg(GLYPHS[p.toLowerCase()],sideOf(p))+'<span class="piece-side">'+(sideOf(p)==='w'?'흰':'검')+'</span>':'';
+    html+='<span class="'+cls.join(' ')+'" data-practice-sq="'+sq+'">'+icon+'</span>';
+  }
+  $('practiceBoard').innerHTML=html;
+  const piece=board[focus],names={p:'폰',r:'룩',n:'나이트',b:'비숍',q:'퀸',k:'킹'};
+  const position=sqName(focus)+' · '+(piece?(sideOf(piece)==='w'?'흰 ':'검은 ')+names[piece.toLowerCase()]:'빈칸');
+  const regionName=size===8?'8×8 전체판':size+'×'+size+' 촉각 영역';
+  $('practicePosition').textContent=position;
+  $('practiceRegion').textContent=regionName;
+  $('practiceBoard').setAttribute('aria-label','연습 체스판. 현재 '+position+'. '+regionName+'.');
+  const stages=basic?['explore','select','cancel','selectAgain','move']:['pick','target',...(active.lesson.id==='promo'?['promo']:[])];
+  const step=active.stage==='done'?stages.length:stages.indexOf(active.stage);
+  $('practiceProgress').innerHTML=stages.map((_,i)=>'<span class="'+(i<step?'done':i===step?'current':'')+'"></span>').join('');
 }
 function listMove(step) { idx = (idx + step + items.length) % items.length; playSound('tick'); refresh(true); }
 // Vertical digital input follows the visible grid. Panning / left-right still
@@ -433,6 +470,7 @@ function startGame(cfg, snap) {
   actionOwner=null; $('actions').hidden=true; tagUntil=0;
   lastSavedSnap=snap||null; braillePages={}; game = cfg; screen = 'play'; prevBoard = null; notice = {}; resultDone = false; quitArmed = 0;
   $('scene-menu').hidden = true; $('scene-play').hidden = false; $('result').hidden = true;syncModal();
+  $('arenaBackdrop').hidden=false;drawCastle($('arenaBackdrop'));
   for (const id of ['help', 'read', 'pinToggle', 'menuBtn']) $(id).hidden = false;
   $('undo').hidden = cfg.allowUndo === false;
   $('primary').hidden = true; // Restart belongs in the game menu, behind confirmation.

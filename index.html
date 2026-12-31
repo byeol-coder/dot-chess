@@ -595,10 +595,126 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
 .high-contrast .promotion,.high-contrast .promotion-options button{background:#000;color:#fff;border-color:#fff;}
 .large-text .promotion :is(h2,p,button){font-size:20px;}
 
+/* Castle arena — one game world for practice and actual play.
+   All artwork is static, behind the interface; the tactile raster is unchanged. */
+.stage:has(#arenaBackdrop:not([hidden])){
+  isolation:isolate;background:radial-gradient(ellipse at 52% 20%,#283956 0%,#111b2d 43%,#080d19 83%);
+}
+#arenaBackdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 65%;opacity:.35;pointer-events:none;z-index:0;mask-image:radial-gradient(ellipse at center,#000 4%,#000c 55%,transparent 100%);}
+.stage:has(#arenaBackdrop:not([hidden])) > :is(.scene,.pinwrap,.controls){position:relative;z-index:1;}
+.stage:has(#arenaBackdrop:not([hidden])) > .controls .ctl-row{
+  padding:5px;gap:5px;background:#0c1424eF;border:1px solid #69728b;border-radius:12px;box-shadow:0 8px 22px #03071280;
+}
+.stage:has(#arenaBackdrop:not([hidden])) > .controls .btn{
+  background:#202c41;color:#eff2f8;border:1px solid #64728e;border-radius:8px;min-height:42px;padding:8px 11px;box-shadow:none;
+}
+.stage:has(#arenaBackdrop:not([hidden])) > .controls :is(.pin-toggle[aria-expanded="true"],.btn-primary){background:#4b3b23;color:#ffedba;border-color:#d7b777;}
+.stage:has(#arenaBackdrop:not([hidden])) > .controls .dpbtn[data-on="1"]{background:#174f38;color:#e4ffed;border-color:#79cca0;}
+/* Deep game-board frame with warm squares and a clearly separated dot silhouette. */
+.stage:has(#arenaBackdrop:not([hidden])) .board{
+  background:linear-gradient(120deg,#5b452c,#281f1a 65%,#6a5231);
+  border:2px solid #c5a36d;border-radius:9px;padding:8px;
+  box-shadow:0 0 0 3px #211c1a,0 0 0 4px #8d724e,0 15px 40px #02050dbb;
+}
+.stage:has(#arenaBackdrop:not([hidden])) .cell{background-color:#25364e;}
+.stage:has(#arenaBackdrop:not([hidden])) .cell.light{background-color:#56677a;}
+.stage:has(#arenaBackdrop:not([hidden])) .cell.last{background-color:#526b74;}
+.stage:has(#arenaBackdrop:not([hidden])) .cell .w{color:#fff1c9;filter:drop-shadow(0 2px 2px #131b29);}
+.stage:has(#arenaBackdrop:not([hidden])) .cell .b{color:#a9d6ff;filter:drop-shadow(0 2px 2px #101827);}
+.stage:has(#arenaBackdrop:not([hidden])) #status,.stage:has(#arenaBackdrop:not([hidden])) .hud{border-radius:8px;background:#111c2deF;box-shadow:none;}
+.stage:has(#arenaBackdrop:not([hidden])) #scene-play .hud{border-color:#947b55;}
+/* Practice: the full coordinate board is visual; the original pin-by-pin
+   preview is in the tactile drawer. It never changes the physical frame. */
+.practice-arena{display:flex;flex-direction:column;align-self:stretch;align-items:center;min-width:0;min-height:0;gap:8px;}
+.practice-board-wrap{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:5px;min-height:0;width:100%;max-width:100%;align-items:stretch;}
+.practice-board{grid-column:2;grid-row:1;width:100%;height:auto;aspect-ratio:1;min-width:0;min-height:0;}
+.practice-ranks,.practice-files{display:grid;color:#e9d6ab;font-size:14px;font-weight:700;line-height:1;align-items:center;justify-items:center;}
+.practice-ranks{grid-column:1;grid-row:1;grid-template-rows:repeat(8,1fr);padding:8px 2px;}
+.practice-files{grid-column:2;grid-row:2;grid-template-columns:repeat(8,1fr);padding:0 8px;}
+.practice-square{cursor:default;padding:14%;display:block;}
+.stage:has(#arenaBackdrop:not([hidden])) .practice-square:not(.in-region){background-color:#233044;}
+.stage:has(#arenaBackdrop:not([hidden])) .practice-square.light:not(.in-region){background-color:#485467;}
+.practice-square.in-region{box-shadow:inset 0 0 0 1px #beaa7c66;}
+.practice-square.region-top{border-top:1px solid #c2ab77;}
+.practice-square.region-bottom{border-bottom:1px solid #c2ab77;}
+.practice-square.region-left{border-left:1px solid #c2ab77;}
+.practice-square.region-right{border-right:1px solid #c2ab77;}
+.practice-square .piece-side{bottom:2px;right:2px;}
+.practice-meta{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 10px;align-self:stretch;margin-left:20px;padding:7px 9px;background:#142033f5;border:1px solid #66768e;color:#e9edf7;font-weight:650;font-size:14px;border-radius:6px;line-height:1.4;}
+#practicePosition{color:#f6e4b5;}
+.practice-progress{display:flex;gap:5px;width:100%;max-width:440px;height:5px;}
+.practice-progress span{flex:1;border-radius:2px;background:#39485f;border:1px solid #738198;}
+.practice-progress .done{background:#c8a56b;border-color:#c8a56b;}
+.practice-progress .current{background:#ffe3a3;border-color:#ffe3a3;box-shadow:0 0 8px #e3bb68a0;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]){
+  padding:12px 10px;gap:10px;justify-content:safe center;align-content:safe center;
+}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .status{font-size:15px;border-radius:7px;border:1px solid #8e7959;background:#132033;max-width:100%;box-shadow:none;padding:7px 13px;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .path{width:100%;max-width:440px;flex:0 0 auto;padding:3px;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .path::before{display:none;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node{display:block;transform:none;border-radius:8px;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .lantern,
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node small{display:none;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card{
+  display:block;background:linear-gradient(145deg,#202e43f5,#101a2af7);border:1px solid #a68e63;border-radius:8px;padding:14px;box-shadow:0 9px 24px #02071188;
+}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card b{color:#ffe4ac;font-size:clamp(18px,2.4vw,25px);margin-bottom:5px;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card span{font-size:15px;color:#e4e9f3;line-height:1.6;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node.cursor .card{box-shadow:none;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node:focus-visible .card{outline:3px solid var(--cursor);outline-offset:3px;}
+/* Wide view: board and mission side by side, leaving the center uncluttered.
+   At short desktop widths the same elements reflow without overlaying the footer. */
+@media(min-width:900px){
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]){
+    display:grid;grid-template-columns:minmax(0,min(440px,50%)) minmax(205px,340px);
+    grid-template-rows:auto auto auto;column-gap:24px;row-gap:8px;justify-content:center;align-content:safe center;align-items:center;
+  }
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .status{grid-column:1/3;grid-row:1;justify-self:start;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .practice-arena{grid-column:1;grid-row:2/4;width:min(100%,max(210px,calc(100dvh - 220px)));justify-self:center;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .practice-progress{grid-column:2;grid-row:2;align-self:end;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .path{grid-column:2;grid-row:3;align-self:start;justify-self:center;}
+  .stage:has(> .pinwrap.show):has(#scene-menu:not([hidden]) #practiceArena:not([hidden])){grid-template-columns:clamp(200px,19vw,246px) minmax(0,850px);column-gap:18px;}
+  .stage:has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) > .pinwrap.show{align-self:center;max-height:100%;}
+  .stage:has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) .pinpad{gap:5px;}
+  .stage:has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) .pinpad .padkeys-main button{min-height:37px;}
+  .stage:has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) .pinpad .padkeys-extra button{min-height:34px;}
+  .stage:has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) .pinpad .pin-preview canvas{max-height:115px;object-fit:contain;}
+}
+@media(min-width:900px) and (max-width:1150px){
+  .stage:has(> .pinwrap.show) #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]){column-gap:13px;grid-template-columns:minmax(0,1fr) minmax(180px,38%);}
+  .stage:has(> .pinwrap.show) #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card{padding:10px;}
+}
+@media(max-width:899px){
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]){display:flex;justify-content:flex-start;gap:8px;overflow-y:auto;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .status{order:0;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .practice-progress{order:1;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .path{order:2;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .practice-arena{order:3;align-self:center;flex:0 0 auto;width:min(100%,350px);}
+  .stage:has(> .pinwrap.show):has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) > .scene{flex:0 0 auto;}
+  .stage:has(#arenaBackdrop:not([hidden])) > .controls .ctl-row{width:100%;}
+}
+.large-text #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card span,.large-text .practice-meta{font-size:20px;}
+.large-text #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card b{font-size:26px;}
+.large-text #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .status,.large-text .practice-ranks,.large-text .practice-files{font-size:18px;}
+.large-text .stage:has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) .pinpad .padkeys button{min-height:44px;}
+.high-contrast #arenaBackdrop{display:none;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])){background:#000;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) :is(.board,.practice-board){background:#fff;border:2px solid #fff;box-shadow:none;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) .cell{background:#000;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) .cell.light{background:#626262;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) .cell :is(.w,.b){color:#fff;filter:none;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) .practice-square:not(.in-region){background-color:#000;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) .practice-square.light:not(.in-region){background-color:#626262;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) .cell.last{background-color:#000;box-shadow:inset 0 0 0 3px #49e5ff;}
+.high-contrast .practice-square.in-region{box-shadow:inset 0 0 0 1px #fff;}
+.high-contrast .practice-meta,.high-contrast #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card,.high-contrast #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .status,.high-contrast .stage:has(#arenaBackdrop:not([hidden])) > .controls :is(.ctl-row,.btn){background:#000;color:#fff;border-color:#fff;}
+.high-contrast :is(#practicePosition,.practice-ranks,.practice-files),.high-contrast #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card :is(b,span){color:#fff;}
+
 </style>
 </head>
 <body>
 <div class="stage" id="stage">
+  <canvas id="arenaBackdrop" width="1344" height="800" aria-hidden="true" hidden></canvas>
 
   <!-- 메뉴 (첫 화면 · 말 배우기 · 컴퓨터 단계 · 대회) : 어디서나 «넘기고 F1» 하나로 움직인다 -->
   <section class="scene" id="scene-menu">
@@ -612,6 +728,15 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
     <div class="setup" id="setup" hidden></div>
     <div class="standings-wrap" id="standingsWrap" hidden><table class="standings" id="standings"></table></div>
     <canvas id="lessonVisual" width="360" height="240" role="img" aria-label="말 모양 또는 이동 방향 촉각 미리보기" hidden></canvas>
+    <div id="practiceArena" class="practice-arena" hidden>
+      <div class="practice-board-wrap">
+        <div class="practice-ranks" aria-hidden="true"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+        <div id="practiceBoard" class="board practice-board" role="img" aria-label="연습 체스판"></div>
+        <div class="practice-files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div>
+      </div>
+      <div class="practice-meta"><span id="practicePosition"></span><span id="practiceRegion"></span></div>
+    </div>
+    <div id="practiceProgress" class="practice-progress" aria-hidden="true" hidden></div>
     <ol class="path" id="list"></ol>
   </section>
 
@@ -1369,10 +1494,12 @@ class Tutorial {
     }
     return null;
   }
-  render(mode='english'){
+  get visual(){
     const board=Array(64).fill(null);board[this.moved?DEST:PAWN]='P';
-    const targets=this.stage==='move'?[sqIndex('e3'),DEST]:[];
-    const frame=renderBoardView({view:this.view,board,side:'w',focus:this.focus,selected:this.selected?PAWN:-1,targets,myTurn:true});
+    return {view:this.view,board,side:'w',focus:this.focus,selected:this.selected?PAWN:-1,targets:this.stage==='move'?[sqIndex('e3'),DEST]:[],myTurn:true};
+  }
+  render(mode='english'){
+    const frame=renderBoardView(this.visual);
     const label=mode==='korean'?({explore:'폰 찾기',select:'선택',cancel:'취소',selectAgain:'다시 선택',move:'이동',done:'완료',pick:'선택',target:'이동',promo:NAMES[PROMOTIONS[this.promo]]}[this.stage]):this.info.label;
     return {hex:toDtmsHex(frame),textHex:toHex([...coord(sqName(this.focus)),0,...(mode==='korean'?korean(label):latin(label))]),line:viewLabel(this.view)+(this.view==='overview'?'':' '+zoomRegionLabel('w',this.focus,this.view))+' · '+sqName(this.focus),code:sqName(this.focus)+' '+label};
   }
@@ -1442,9 +1569,12 @@ class SpecialTutorial{
    return null;
  }
  apply(move){this.state=makeMove(this.state,move);this.stage='done';this.note=move.promo?NAMES[move.promo]+'으로 승급했어요.':this.lesson.result;}
- render(mode='english'){
+ get visual(){
    const moving=this.stage==='target';
-   const frame=this.stage==='promo'?renderGlyphFrame(PIECE_SHAPES[PROMOTIONS[this.promo]]):renderBoardView({view:this.view,board:this.state.board,side:'w',focus:this.focus,selected:moving?this.from:-1,targets:moving?[...new Set(this.candidates.map(m=>m.to))]:[],myTurn:this.stage!=='done'});
+   return {view:this.view,board:this.state.board,side:'w',focus:this.focus,selected:moving?this.from:-1,targets:moving?[...new Set(this.candidates.map(m=>m.to))]:[],myTurn:this.stage!=='done'};
+ }
+ render(mode='english'){
+   const frame=this.stage==='promo'?renderGlyphFrame(PIECE_SHAPES[PROMOTIONS[this.promo]]):renderBoardView(this.visual);
    const label=mode==='korean'?({explore:'폰 찾기',select:'선택',cancel:'취소',selectAgain:'다시 선택',move:'이동',done:'완료',pick:'선택',target:'이동',promo:NAMES[PROMOTIONS[this.promo]]}[this.stage]):this.info.label;
     return {hex:toDtmsHex(frame),textHex:toHex([...coord(sqName(this.focus)),0,...(mode==='korean'?korean(label):latin(label))]),line:viewLabel(this.view)+(this.view==='overview'?'':' '+zoomRegionLabel('w',this.focus,this.view))+' · '+sqName(this.focus),code:sqName(this.focus)+' '+label};
  }
@@ -2335,7 +2465,7 @@ __m['app'] = await (async () => {
 const { Session } = __m['session'];
 const { Tutorial, SpecialTutorial, SPECIAL_LESSONS } = __m['tutorial'];
 const { LESSONS, lessonById } = __m['lessons'];
-const { fromDtmsHex, toDtmsHex, renderGlyphFrame, renderLessonPattern, PIECE_SHAPES, nextView, viewLabel, PAD_W, PAD_H } = __m['tactile'];
+const { fromDtmsHex, toDtmsHex, renderGlyphFrame, renderLessonPattern, PIECE_SHAPES, nextView, viewLabel, zoomRegion, PAD_W, PAD_H } = __m['tactile'];
 const { latin, toHex, menuCells, korean, BR } = __m['braille'];
 const { sideOf, sqName, legalMoves } = __m['chess'];
 const { createPads } = __m['pad'];
@@ -2515,8 +2645,8 @@ function castlePixel(x,y){
     value=null;
   return value;
 }
-function drawCastle(){
-  const cv=$('castle'),g=cv.getContext('2d'),s=cv.width/SCENE_W;
+function drawCastle(cv=$('castle')){
+  const g=cv.getContext('2d'),s=cv.width/SCENE_W;
   g.clearRect(0,0,cv.width,cv.height);
   const dot=(x,y,r,color,alpha=1)=>{
     g.globalAlpha=Math.max(0,Math.min(1,alpha));g.fillStyle=color;g.beginPath();
@@ -2663,13 +2793,15 @@ function open(next, quiet) {
   if ((next==='shape'||next==='pattern') && !lessonById(studyLesson)) next='lessons';
   actionOwner=null; $('actions').hidden=true;
   screen = next; idx = 0; session = null; game = null;
-  $('scene-menu').dataset.screen = next;
+  $('scene-menu').dataset.screen = next; $('scene-menu').scrollTop=0; $('stage').scrollTop=0;
   $('scene-menu').hidden = false; $('scene-play').hidden = true; $('result').hidden = true; hideIntro();
   for (const id of ['help', 'read', 'undo', 'primary']) $(id).hidden = true;
   $('pinToggle').hidden=false;
   $('menuBtn').hidden = next === 'menu';
   setPinVisibility((next==='tutorial'||next==='specialPractice')&&!pads.connected);
   $('titleArt').hidden = next !== 'menu';syncModal();
+  $('arenaBackdrop').hidden=!['tutorial','specialPractice','shape','pattern'].includes(next);
+  if(!$('arenaBackdrop').hidden) drawCastle($('arenaBackdrop'));
   if (next === 'menu') drawCastle();
   if (next === 'lessons') { const firstDark = LESSONS.findIndex((l) => !cleared.has(l.id)); idx = firstDark < 0 ? 0 : firstDark; }
   refresh();
@@ -2689,15 +2821,50 @@ function refresh(say) {
       <span class="lantern">${glyphSvg(it.glyph)}</span>
       <span class="card"><small>${esc(it.en)}</small><b class="${screen === 'tboard' ? 'plain' : ''}">${esc(it.title)}</b><span>${esc(it.displayDesc||it.desc)}</span></span></button></li>`).join('');
   const el = $('list').children[idx];
-  if(el&&(say||screen!=='menu'))el.scrollIntoView({block:'nearest'});
+  if(el&&(say||screen!=='menu')&&!['tutorial','specialPractice'].includes(screen))el.scrollIntoView({block:'nearest'});
   if((hadFocus||say)&&el&&!pinFocus)focusMenu();
   renderSetup(); renderStandings();
   buildPins();
-  const study = screen==='shape'||screen==='pattern'||screen==='tutorial'||screen==='specialPractice';
+  const practice=screen==='tutorial'||screen==='specialPractice';
+  const study = screen==='shape'||screen==='pattern';
   $('lessonVisual').hidden=!study;
+  $('practiceArena').hidden=!practice;
+  $('practiceProgress').hidden=!practice;
   if(study) drawFrame($('lessonVisual'), menuFrame().hex);
+  if(practice) renderPractice();
   pushPads();
   if (say) speak(itemLabel(items[idx]));
+}
+// Sighted learners see a traditional coordinate board. The exact device
+// frame remains available in the optional tactile panel, driven by the same state.
+function renderPractice(){
+  const basic=screen==='tutorial',active=basic?tutorial:specialTutorial;
+  const {board,focus,selected,targets,view}=active.visual;
+  const size=view==='overview'?8:view==='ultra'?2:4,region=zoomRegion('w',focus,size);
+  let html='';
+  for(let sq=0;sq<64;sq++){
+    const p=board[sq],row=sq>>3,col=sq&7,cls=['cell','practice-square'];
+    if((row+col)%2===0)cls.push('light');
+    if(row>=region.row&&row<region.row+size&&col>=region.col&&col<region.col+size){
+      cls.push('in-region');
+      if(size<8){if(row===region.row)cls.push('region-top');if(row===region.row+size-1)cls.push('region-bottom');if(col===region.col)cls.push('region-left');if(col===region.col+size-1)cls.push('region-right');}
+    }
+    if(sq===focus)cls.push('f1','turn1');
+    if(sq===selected)cls.push('selected-origin');
+    if(targets.includes(sq))cls.push(p?'capture-target':'target');
+    let icon=p?glyphSvg(GLYPHS[p.toLowerCase()],sideOf(p))+'<span class="piece-side">'+(sideOf(p)==='w'?'흰':'검')+'</span>':'';
+    html+='<span class="'+cls.join(' ')+'" data-practice-sq="'+sq+'">'+icon+'</span>';
+  }
+  $('practiceBoard').innerHTML=html;
+  const piece=board[focus],names={p:'폰',r:'룩',n:'나이트',b:'비숍',q:'퀸',k:'킹'};
+  const position=sqName(focus)+' · '+(piece?(sideOf(piece)==='w'?'흰 ':'검은 ')+names[piece.toLowerCase()]:'빈칸');
+  const regionName=size===8?'8×8 전체판':size+'×'+size+' 촉각 영역';
+  $('practicePosition').textContent=position;
+  $('practiceRegion').textContent=regionName;
+  $('practiceBoard').setAttribute('aria-label','연습 체스판. 현재 '+position+'. '+regionName+'.');
+  const stages=basic?['explore','select','cancel','selectAgain','move']:['pick','target',...(active.lesson.id==='promo'?['promo']:[])];
+  const step=active.stage==='done'?stages.length:stages.indexOf(active.stage);
+  $('practiceProgress').innerHTML=stages.map((_,i)=>'<span class="'+(i<step?'done':i===step?'current':'')+'"></span>').join('');
 }
 function listMove(step) { idx = (idx + step + items.length) % items.length; playSound('tick'); refresh(true); }
 // Vertical digital input follows the visible grid. Panning / left-right still
@@ -2765,6 +2932,7 @@ function startGame(cfg, snap) {
   actionOwner=null; $('actions').hidden=true; tagUntil=0;
   lastSavedSnap=snap||null; braillePages={}; game = cfg; screen = 'play'; prevBoard = null; notice = {}; resultDone = false; quitArmed = 0;
   $('scene-menu').hidden = true; $('scene-play').hidden = false; $('result').hidden = true;syncModal();
+  $('arenaBackdrop').hidden=false;drawCastle($('arenaBackdrop'));
   for (const id of ['help', 'read', 'pinToggle', 'menuBtn']) $(id).hidden = false;
   $('undo').hidden = cfg.allowUndo === false;
   $('primary').hidden = true; // Restart belongs in the game menu, behind confirmation.
