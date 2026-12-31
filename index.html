@@ -343,7 +343,7 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
 .padkeys-extra button{background:#e6e9f3;color:#18213d;border:1px solid #c3cadf;}
 .padkeys-extra button:last-child:nth-child(odd){grid-column:span 2;}
 .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .pin-preview{display:none;}
-@media(min-width:1180px){
+@media(min-width:1000px){
   /* Two players flank a shared board rather than stacking their displays. */
   .stage:has(> .pinwrap.show .pinpad:nth-child(2)){
     grid-template-columns:clamp(190px,16vw,250px) minmax(0,1fr) clamp(190px,16vw,250px);
@@ -377,6 +377,54 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
   .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) > .pinwrap.show .pinpad:only-child{grid-template-columns:1fr;grid-template-areas:"info" "keys";}
   .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .padkeys-extra{grid-template-columns:repeat(4,minmax(0,1fr));}
   .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .padkeys-extra button:last-child:nth-child(odd){grid-column:span 1;}
+}
+
+/* Center the whole workspace, not each panel independently. The lesson guide
+   precedes its canvas and its height follows the actual viewport. */
+@media(min-width:900px){
+  .stage:has(> .pinwrap.show){
+    grid-template-columns:clamp(200px,20vw,260px) minmax(0,760px);
+    justify-content:center;column-gap:24px;
+  }
+  .stage > .pinwrap.show{grid-row:1;align-self:center;max-height:100%;}
+  .stage:has(> .pinwrap.show):has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])){
+    grid-template-rows:minmax(0,1fr) auto;align-content:stretch;
+  }
+  .stage:has(> .pinwrap.show) #scene-menu:has(#lessonVisual:not([hidden])){
+    justify-content:safe center;overflow-y:auto;min-height:0;
+  }
+  .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) #lessonVisual{
+    width:min(540px,100%,max(210px,calc((100dvh - 270px) * 1.5)));
+    max-width:100%;height:auto;max-height:max(140px,calc(100dvh - 270px));flex:0 1 auto;min-height:0;
+  }
+  .large-text .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) #lessonVisual{
+    width:min(540px,100%,max(210px,calc((100dvh - 330px) * 1.5)));max-height:max(140px,calc(100dvh - 330px));
+  }
+  .stage:has(> .pinwrap.show) > .controls{max-width:100%;}
+}
+@media(min-width:1000px){
+  .stage:has(> .pinwrap.show .pinpad:nth-child(2)){
+    grid-template-columns:clamp(190px,16vw,240px) minmax(0,780px) clamp(190px,16vw,240px);
+    justify-content:center;column-gap:18px;
+  }
+  .stage > .pinwrap.show:has(.pinpad:nth-child(2)) .pinpad{grid-row:1;align-self:center;max-height:100%;}
+}
+#scene-menu:has(#lessonVisual:not([hidden])) .status{order:0;}
+#scene-menu:has(#lessonVisual:not([hidden])) .path{order:1;flex:0 0 auto;}
+#scene-menu:has(#lessonVisual:not([hidden])) #lessonVisual{order:2;}
+#scene-menu:has(#lessonVisual:not([hidden])) .path::before{display:none;}
+#scene-menu:has(#lessonVisual:not([hidden])) .node{grid-template-columns:1fr;}
+#scene-menu:has(#lessonVisual:not([hidden])) .node .lantern,#scene-menu:has(#lessonVisual:not([hidden])) .node .card small{display:none;}
+#scene-menu:has(#lessonVisual:not([hidden])) .node .card{padding:10px 14px;}
+@media(max-width:899px){
+  #scene-menu:has(#lessonVisual:not([hidden])) #lessonVisual{width:min(100%,500px);max-width:100%;}
+}
+@media(min-width:900px) and (min-height:480px) and (max-height:679px){
+  .large-board .stage:has(> .pinwrap.show),.large-text .stage:has(> .pinwrap.show){grid-template-rows:minmax(0,1fr) auto;align-content:stretch;}
+  .large-board .stage #scene-play,.large-text .stage #scene-play{flex:1 1 auto;min-height:0;}
+  .large-board #scene-play .board-area,.large-text #scene-play .board-area{flex:1 1 auto;min-height:0!important;container-type:size;}
+  .large-board .stage #scene-play .board-wrap,.large-board.large-text .stage #scene-play .board-wrap{--side:min(100cqw - 34px,100cqh - 28px,760px);}
+  .large-text:not(.large-board) .stage #scene-play .board-wrap{--side:min(100cqw - 34px,100cqh - 28px,520px);}
 }
 
 </style>
@@ -1117,7 +1165,7 @@ const { coord, latin, toHex, korean } = __m['braille'];
 const PAWN=sqIndex('e2'),DEST=sqIndex('e4');
 const DIRECTIONS={LEFT:[-1,0],RIGHT:[1,0],UP:[0,-1],DOWN:[0,1]};
 const STEPS={
-  explore:{title:'1. 체스판 탐색',desc:'아래쪽 왼쪽이 a1, 위쪽 왼쪽이 a8이에요. 확대판은 가로 세로 4칸씩 보이고 커서는 네 모서리예요. 패닝 좌우, F3 위, F4 아래로 e2의 폰을 찾아요.',label:'find e2'},
+  explore:{title:'1. 체스판 탐색',desc:'아래쪽 왼쪽이 a1, 위쪽 왼쪽이 a8이에요. 확대판은 가로 세로 4칸씩 보이고 커서는 네 모서리예요. 현재 e4에 있어요. 두 칸 아래에 있는 e2의 폰을 찾아요. 패닝 좌우, F3 위, F4 아래로 움직여요.',label:'find e2'},
   select:{title:'2. 말 선택하기',desc:'e2 폰에 커서를 놓고 F1로 선택해요.',label:'f1 pick'},
   cancel:{title:'3. 선택 취소하기',desc:'F2를 눌러 폰을 내려놓아요. 왼쪽에 떨어진 두 점이 사라지는 것을 만져 보세요.',label:'f2 cancel'},
   selectAgain:{title:'4. 다시 말 선택',desc:'e2로 돌아가 F1을 눌러요. 네 모서리는 커서, 왼쪽 두 점은 들고 있는 말이에요. 말과 모서리 사이가 비어 있어요.',label:'f1 pick'},
@@ -1125,7 +1173,7 @@ const STEPS={
   done:{title:'기본 연습 완료!',desc:'체스판 탐색, 말 선택, 취소, 이동을 익혔어요. F1로 말 모양 배우기, F2로 메뉴.',label:'done f1 learn'},
 };
 class Tutorial {
-  constructor(){this.stage='explore';this.focus=sqIndex('d4');this.selected=false;this.moved=false;this.note='';this.view='zoom';}
+  constructor(){this.stage='explore';this.focus=sqIndex('e4');this.selected=false;this.moved=false;this.note='';this.view='zoom';}
   get info(){return STEPS[this.stage];}
   handle(cmd){
     this.note='';
@@ -1157,7 +1205,7 @@ class Tutorial {
     const targets=this.stage==='move'?[sqIndex('e3'),DEST]:[];
     const frame=renderBoardView({view:this.view,board,side:'w',focus:this.focus,selected:this.selected?PAWN:-1,targets,myTurn:true});
     const label=mode==='korean'?({explore:'폰 찾기',select:'선택',cancel:'취소',selectAgain:'다시 선택',move:'이동',done:'완료',pick:'선택',target:'이동',promo:NAMES[PROMOTIONS[this.promo]]}[this.stage]):this.info.label;
-    return {hex:toDtmsHex(frame),textHex:toHex([...coord(sqName(this.focus)),0,...(mode==='korean'?korean(label):latin(label))]),line:viewLabel(this.view)+(this.view==='overview'?'':' '+zoomRegionLabel('w',this.focus,this.view))+' · '+sqName(this.focus)+' · '+this.info.title,code:sqName(this.focus)+' '+label};
+    return {hex:toDtmsHex(frame),textHex:toHex([...coord(sqName(this.focus)),0,...(mode==='korean'?korean(label):latin(label))]),line:viewLabel(this.view)+(this.view==='overview'?'':' '+zoomRegionLabel('w',this.focus,this.view))+' · '+sqName(this.focus),code:sqName(this.focus)+' '+label};
   }
 }
 
@@ -1229,7 +1277,7 @@ class SpecialTutorial{
    const moving=this.stage==='target';
    const frame=this.stage==='promo'?renderGlyphFrame(PIECE_SHAPES[PROMOTIONS[this.promo]]):renderBoardView({view:this.view,board:this.state.board,side:'w',focus:this.focus,selected:moving?this.from:-1,targets:moving?[...new Set(this.candidates.map(m=>m.to))]:[],myTurn:this.stage!=='done'});
    const label=mode==='korean'?({explore:'폰 찾기',select:'선택',cancel:'취소',selectAgain:'다시 선택',move:'이동',done:'완료',pick:'선택',target:'이동',promo:NAMES[PROMOTIONS[this.promo]]}[this.stage]):this.info.label;
-    return {hex:toDtmsHex(frame),textHex:toHex([...coord(sqName(this.focus)),0,...(mode==='korean'?korean(label):latin(label))]),line:viewLabel(this.view)+(this.view==='overview'?'':' '+zoomRegionLabel('w',this.focus,this.view))+' · '+sqName(this.focus)+' · '+this.info.title,code:sqName(this.focus)+' '+label};
+    return {hex:toDtmsHex(frame),textHex:toHex([...coord(sqName(this.focus)),0,...(mode==='korean'?korean(label):latin(label))]),line:viewLabel(this.view)+(this.view==='overview'?'':' '+zoomRegionLabel('w',this.focus,this.view))+' · '+sqName(this.focus),code:sqName(this.focus)+' '+label};
  }
 }
 
@@ -2384,12 +2432,13 @@ function open(next, quiet) {
   if (!quiet) speak(`${next === 'menu' ? '닷 체스. ' : ''}${TITLES[next]}. 패닝으로 고르고 F1. ${itemLabel(items[idx])}`);
 }
 
+function menuCaption(){if(screen==='tutorial'){const pos=['explore','select','cancel','selectAgain','move'].indexOf(tutorial.stage);return pos<0?'기본 연습 · 완료':'기본 연습 · '+(pos+1)+'/5';}if(screen==='specialPractice')return '특수 규칙 연습 · '+specialTutorial.lesson.title;return TITLES[screen]+' · '+(idx+1)+'/'+items.length+' · '+items[idx].title;}
 function focusMenu(){ $('list').children[idx]?.querySelector?.('button')?.focus({preventScroll:true}); }
 function refresh(say) {
   const hadFocus=!!document.activeElement?.closest?.('#list [data-i]');
   items = buildItems();
   idx = Math.min(idx, items.length - 1);
-  $('menuTitle').textContent = `${TITLES[screen]} · ${idx+1}/${items.length} · ${items[idx].title}`;
+  $('menuTitle').textContent = menuCaption();
   $('list').innerHTML = items.map((it, i) => `<li><button type="button" class="node ${it.lit ? 'lit' : ''} ${i === idx ? 'cursor' : ''}" data-i="${i}" aria-current="${i===idx?'true':'false'}" aria-label="${esc(itemLabel(it))}">
       <span class="lantern">${glyphSvg(it.glyph)}</span>
       <span class="card"><small>${esc(it.en)}</small><b class="${screen === 'tboard' ? 'plain' : ''}">${esc(it.title)}</b><span>${esc(it.desc)}</span></span></button></li>`).join('');
@@ -2884,7 +2933,7 @@ document.addEventListener('keydown',trapTab,true);
 $('list').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { wakeAudio(); idx = Number(b.dataset.i); items[idx].act(); } });
 $('list').addEventListener('focusin',e=>{const b=e.target.closest('[data-i]');if(!b)return;idx=Number(b.dataset.i);
   for(const el of $('list').querySelectorAll?.('[data-i]')||[]){el.classList.toggle('cursor',el===b);el.setAttribute('aria-current',String(el===b));}
-  $('menuTitle').textContent=`${TITLES[screen]} · ${idx+1}/${items.length} · ${items[idx].title}`;pushPads();
+  $('menuTitle').textContent=menuCaption();pushPads();
 });
 $('setup').addEventListener('input', (e) => { const m = /^name(\d)$/.exec(e.target.id); if (m) setup.names[Number(m[1])] = e.target.value; });
 $('primary').addEventListener('click', () => { wakeAudio(); startGame(game); });
