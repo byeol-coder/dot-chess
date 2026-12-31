@@ -37,3 +37,14 @@ export const toHex = (cells) => {
   while (a.length < 20) a.push(0);
   return a.map((b) => (b < 16 ? '0' : '') + b.toString(16)).join('');
 };
+
+// 실전 상태줄: [자리] [차례] [좌표] [말/색] [행동] [보기]. 로마자/수표 포함
+// 최대 20셀. 필드 전체를 보존하고 자르지 않는다. 한국어 전문 번역은 별도 검수.
+export function gameCells({seat=0,turn, square, piece, action, view}){
+  const parts=[];
+  if(seat)parts.push(latin(String(seat)));
+  parts.push(latin(turn),coord(square),latin(piece),latin(action),latin(view==='overview'?'a':'z'));
+  const cells=parts.flatMap((part,i)=>i?[0,...part]:part);
+  if(cells.length>20)throw new Error('20셀 대국 상태줄 초과: '+cells.length);
+  return cells;
+}
