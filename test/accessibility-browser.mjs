@@ -28,10 +28,11 @@ try{
    await page.evaluate(()=>document.fonts.ready);
    const m=await page.evaluate(()=>{
      const menu=document.getElementById('scene-menu'),bounds=menu.getBoundingClientRect();
+     const art=getComputedStyle(document.getElementById('castle'));
      const cards=[...document.querySelectorAll('#list .node')].map(el=>el.getBoundingClientRect());
-     return {all:cards.every(r=>r.top>=bounds.top&&r.bottom<=bounds.bottom&&r.left>=bounds.left&&r.right<=bounds.right),count:cards.length,scroll:menu.scrollHeight-menu.clientHeight};
+     return {all:cards.every(r=>r.top>=bounds.top&&r.bottom<=bounds.bottom&&r.left>=bounds.left&&r.right<=bounds.right),count:cards.length,scroll:menu.scrollHeight-menu.clientHeight,artPosition:art.position,artPointer:art.pointerEvents};
    });
-   assert.equal(m.count,7);assert.ok(m.all&&m.scroll<=1,JSON.stringify({viewport,...m}));
+   assert.equal(m.count,7);assert.ok(m.all&&m.scroll<=1,JSON.stringify({viewport,...m}));assert.equal(m.artPosition,'absolute');assert.equal(m.artPointer,'none');
  }
  await page.setViewportSize({width:1363,height:936});
  await key('F4');assert.equal((await active()).i,'2');await key('F3');assert.equal((await active()).i,'0');
@@ -45,7 +46,7 @@ try{
  const settings=await page.evaluate(()=>JSON.parse(localStorage.getItem('dotchess-accessibility-v1')));
  assert.deepEqual(settings,{contrast:true,largeBoard:true,largeText:true,reduce:true,voice:'reader',braille:'korean'});
  assert.equal(await page.locator('#status').getAttribute('aria-live'),'polite');
- await key('F2');await key('ArrowRight',2);await key('F1');await key('F1');
+ await key('F2');assert.equal(await page.locator('#castle').isVisible(),false);await key('ArrowRight',2);await key('F1');await key('F1');
  assert.equal((await active()).sq,'48');
  assert.match(await page.locator('[data-sq="48"]').getAttribute('aria-label'),/현재 커서/);
  const size=await page.locator('#board').boundingBox();assert.ok(size.width>=700);
