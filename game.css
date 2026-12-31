@@ -479,3 +479,51 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
 .high-contrast #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node{background:#000;border-color:#fff;}
 .high-contrast #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card :is(b,span){color:white;}
 .high-contrast #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node:is(:focus-visible,.cursor){border-color:var(--cursor);outline-color:var(--cursor);}
+
+/* Moonlit Dot Castle — the artwork is a background layer, never a layout item.
+   Keep card surfaces opaque, and fade the castle beneath the menu. */
+.stage:has(#scene-menu[data-screen="menu"]:not([hidden])){
+  background:radial-gradient(ellipse at 21% 28%,#36466f 0%,#1b2948 29%,transparent 63%),
+             radial-gradient(ellipse at 8% 85%,#25384f66,transparent 55%),
+             linear-gradient(115deg,#10192c,#080e1e 76%);
+  isolation:isolate;
+}
+#scene-menu[data-screen="menu"] .title-art{
+  display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center;justify-content:center;
+}
+#scene-menu[data-screen="menu"] #castle,
+.stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] #castle{
+  position:absolute;inset:0 auto 0 0;grid-column:auto;grid-row:auto;
+  width:min(81%,1220px);height:100%;max-height:none;
+  object-fit:contain;object-position:left center;pointer-events:none;
+  opacity:.88;filter:none;z-index:0;
+  -webkit-mask-image:linear-gradient(90deg,#000 0%,#000 43%,rgba(0,0,0,.45) 69%,transparent 100%);
+  mask-image:linear-gradient(90deg,#000 0%,#000 43%,rgba(0,0,0,.45) 69%,transparent 100%);
+}
+#scene-menu[data-screen="menu"] :is(.logo,.logo-en){position:relative;z-index:2;align-self:center;text-shadow:0 2px 8px #040914,0 4px 20px #040914,0 0 24px #060e20;}
+#scene-menu[data-screen="menu"] .path{z-index:2;}
+#scene-menu[data-screen="menu"] .logo{font-size:34px;letter-spacing:.045em;}
+@media(min-width:1000px){
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] #titleArt{
+    align-self:end;padding:0 0 24px;gap:5px;
+  }
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] .logo{
+    font-size:clamp(44px,4.2vw,60px);
+  }
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] .logo-en{
+    color:#f0d8a0;letter-spacing:.22em;
+  }
+}
+@media(max-width:999px), (max-height:450px){
+  #scene-menu[data-screen="menu"] #castle,
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] #castle{
+    width:100%;object-fit:cover;object-position:35% center;opacity:.48;
+    -webkit-mask-image:linear-gradient(180deg,black,rgba(0,0,0,.5) 56%,transparent);
+    mask-image:linear-gradient(180deg,black,rgba(0,0,0,.5) 56%,transparent);
+  }
+}
+.stage:has(> .pinwrap.show) #scene-menu[data-screen="menu"] #castle{opacity:.40;}
+/* Accessibility overrides: no decorative layer at all in high contrast. */
+.high-contrast .stage:has(#scene-menu[data-screen="menu"]:not([hidden])){background:#000;}
+.high-contrast #scene-menu[data-screen="menu"] #castle{display:none;}
+.high-contrast #scene-menu[data-screen="menu"] :is(.logo,.logo-en){color:#fff;text-shadow:none;}
