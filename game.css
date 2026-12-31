@@ -334,7 +334,7 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
 .padkeys-extra button{background:#e6e9f3;color:#18213d;border:1px solid #c3cadf;}
 .padkeys-extra button:last-child:nth-child(odd){grid-column:span 2;}
 .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .pin-preview{display:none;}
-@media(min-width:1180px){
+@media(min-width:1000px){
   /* Two players flank a shared board rather than stacking their displays. */
   .stage:has(> .pinwrap.show .pinpad:nth-child(2)){
     grid-template-columns:clamp(190px,16vw,250px) minmax(0,1fr) clamp(190px,16vw,250px);
@@ -368,4 +368,52 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
   .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) > .pinwrap.show .pinpad:only-child{grid-template-columns:1fr;grid-template-areas:"info" "keys";}
   .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .padkeys-extra{grid-template-columns:repeat(4,minmax(0,1fr));}
   .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .padkeys-extra button:last-child:nth-child(odd){grid-column:span 1;}
+}
+
+/* Center the whole workspace, not each panel independently. The lesson guide
+   precedes its canvas and its height follows the actual viewport. */
+@media(min-width:900px){
+  .stage:has(> .pinwrap.show){
+    grid-template-columns:clamp(200px,20vw,260px) minmax(0,760px);
+    justify-content:center;column-gap:24px;
+  }
+  .stage > .pinwrap.show{grid-row:1;align-self:center;max-height:100%;}
+  .stage:has(> .pinwrap.show):has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])){
+    grid-template-rows:minmax(0,1fr) auto;align-content:stretch;
+  }
+  .stage:has(> .pinwrap.show) #scene-menu:has(#lessonVisual:not([hidden])){
+    justify-content:safe center;overflow-y:auto;min-height:0;
+  }
+  .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) #lessonVisual{
+    width:min(540px,100%,max(210px,calc((100dvh - 270px) * 1.5)));
+    max-width:100%;height:auto;max-height:max(140px,calc(100dvh - 270px));flex:0 1 auto;min-height:0;
+  }
+  .large-text .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) #lessonVisual{
+    width:min(540px,100%,max(210px,calc((100dvh - 330px) * 1.5)));max-height:max(140px,calc(100dvh - 330px));
+  }
+  .stage:has(> .pinwrap.show) > .controls{max-width:100%;}
+}
+@media(min-width:1000px){
+  .stage:has(> .pinwrap.show .pinpad:nth-child(2)){
+    grid-template-columns:clamp(190px,16vw,240px) minmax(0,780px) clamp(190px,16vw,240px);
+    justify-content:center;column-gap:18px;
+  }
+  .stage > .pinwrap.show:has(.pinpad:nth-child(2)) .pinpad{grid-row:1;align-self:center;max-height:100%;}
+}
+#scene-menu:has(#lessonVisual:not([hidden])) .status{order:0;}
+#scene-menu:has(#lessonVisual:not([hidden])) .path{order:1;flex:0 0 auto;}
+#scene-menu:has(#lessonVisual:not([hidden])) #lessonVisual{order:2;}
+#scene-menu:has(#lessonVisual:not([hidden])) .path::before{display:none;}
+#scene-menu:has(#lessonVisual:not([hidden])) .node{grid-template-columns:1fr;}
+#scene-menu:has(#lessonVisual:not([hidden])) .node .lantern,#scene-menu:has(#lessonVisual:not([hidden])) .node .card small{display:none;}
+#scene-menu:has(#lessonVisual:not([hidden])) .node .card{padding:10px 14px;}
+@media(max-width:899px){
+  #scene-menu:has(#lessonVisual:not([hidden])) #lessonVisual{width:min(100%,500px);max-width:100%;}
+}
+@media(min-width:900px) and (min-height:480px) and (max-height:679px){
+  .large-board .stage:has(> .pinwrap.show),.large-text .stage:has(> .pinwrap.show){grid-template-rows:minmax(0,1fr) auto;align-content:stretch;}
+  .large-board .stage #scene-play,.large-text .stage #scene-play{flex:1 1 auto;min-height:0;}
+  .large-board #scene-play .board-area,.large-text #scene-play .board-area{flex:1 1 auto;min-height:0!important;container-type:size;}
+  .large-board .stage #scene-play .board-wrap,.large-board.large-text .stage #scene-play .board-wrap{--side:min(100cqw - 34px,100cqh - 28px,760px);}
+  .large-text:not(.large-board) .stage #scene-play .board-wrap{--side:min(100cqw - 34px,100cqh - 28px,520px);}
 }

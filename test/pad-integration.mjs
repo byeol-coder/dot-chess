@@ -34,7 +34,7 @@ try{
  const title=()=>get('menuTitle').textContent;
  const status=()=>get('statusText').textContent;
  await key('KeyFunction1');assert.match(title(),/기본 연습/);
- for(const k of ['PanningRight','KeyFunction4','KeyFunction4','KeyFunction1','KeyFunction2','KeyFunction1','KeyFunction3','KeyFunction3','KeyFunction1'])await key(k);
+ for(const k of ['KeyFunction4','KeyFunction4','KeyFunction1','KeyFunction2','KeyFunction1','KeyFunction3','KeyFunction3','KeyFunction1'])await key(k);
  assert.match(get('list').innerHTML,/기본 연습 완료/);
  await key('KeyFunction1');assert.match(title(),/말 배우기/);
  await key('PanningRight');await key('KeyFunction1');assert.match(title(),/말 모양 익히기/);

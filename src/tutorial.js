@@ -5,7 +5,7 @@ import { coord, latin, toHex, korean } from './braille.js';
 const PAWN=sqIndex('e2'),DEST=sqIndex('e4');
 const DIRECTIONS={LEFT:[-1,0],RIGHT:[1,0],UP:[0,-1],DOWN:[0,1]};
 const STEPS={
-  explore:{title:'1. 체스판 탐색',desc:'아래쪽 왼쪽이 a1, 위쪽 왼쪽이 a8이에요. 확대판은 가로 세로 4칸씩 보이고 커서는 네 모서리예요. 패닝 좌우, F3 위, F4 아래로 e2의 폰을 찾아요.',label:'find e2'},
+  explore:{title:'1. 체스판 탐색',desc:'아래쪽 왼쪽이 a1, 위쪽 왼쪽이 a8이에요. 확대판은 가로 세로 4칸씩 보이고 커서는 네 모서리예요. 현재 e4에 있어요. 두 칸 아래에 있는 e2의 폰을 찾아요. 패닝 좌우, F3 위, F4 아래로 움직여요.',label:'find e2'},
   select:{title:'2. 말 선택하기',desc:'e2 폰에 커서를 놓고 F1로 선택해요.',label:'f1 pick'},
   cancel:{title:'3. 선택 취소하기',desc:'F2를 눌러 폰을 내려놓아요. 왼쪽에 떨어진 두 점이 사라지는 것을 만져 보세요.',label:'f2 cancel'},
   selectAgain:{title:'4. 다시 말 선택',desc:'e2로 돌아가 F1을 눌러요. 네 모서리는 커서, 왼쪽 두 점은 들고 있는 말이에요. 말과 모서리 사이가 비어 있어요.',label:'f1 pick'},
@@ -13,7 +13,7 @@ const STEPS={
   done:{title:'기본 연습 완료!',desc:'체스판 탐색, 말 선택, 취소, 이동을 익혔어요. F1로 말 모양 배우기, F2로 메뉴.',label:'done f1 learn'},
 };
 export class Tutorial {
-  constructor(){this.stage='explore';this.focus=sqIndex('d4');this.selected=false;this.moved=false;this.note='';this.view='zoom';}
+  constructor(){this.stage='explore';this.focus=sqIndex('e4');this.selected=false;this.moved=false;this.note='';this.view='zoom';}
   get info(){return STEPS[this.stage];}
   handle(cmd){
     this.note='';
@@ -45,7 +45,7 @@ export class Tutorial {
     const targets=this.stage==='move'?[sqIndex('e3'),DEST]:[];
     const frame=renderBoardView({view:this.view,board,side:'w',focus:this.focus,selected:this.selected?PAWN:-1,targets,myTurn:true});
     const label=mode==='korean'?({explore:'폰 찾기',select:'선택',cancel:'취소',selectAgain:'다시 선택',move:'이동',done:'완료',pick:'선택',target:'이동',promo:NAMES[PROMOTIONS[this.promo]]}[this.stage]):this.info.label;
-    return {hex:toDtmsHex(frame),textHex:toHex([...coord(sqName(this.focus)),0,...(mode==='korean'?korean(label):latin(label))]),line:viewLabel(this.view)+(this.view==='overview'?'':' '+zoomRegionLabel('w',this.focus,this.view))+' · '+sqName(this.focus)+' · '+this.info.title,code:sqName(this.focus)+' '+label};
+    return {hex:toDtmsHex(frame),textHex:toHex([...coord(sqName(this.focus)),0,...(mode==='korean'?korean(label):latin(label))]),line:viewLabel(this.view)+(this.view==='overview'?'':' '+zoomRegionLabel('w',this.focus,this.view))+' · '+sqName(this.focus),code:sqName(this.focus)+' '+label};
   }
 }
 
@@ -117,6 +117,6 @@ export class SpecialTutorial{
    const moving=this.stage==='target';
    const frame=this.stage==='promo'?renderGlyphFrame(PIECE_SHAPES[PROMOTIONS[this.promo]]):renderBoardView({view:this.view,board:this.state.board,side:'w',focus:this.focus,selected:moving?this.from:-1,targets:moving?[...new Set(this.candidates.map(m=>m.to))]:[],myTurn:this.stage!=='done'});
    const label=mode==='korean'?({explore:'폰 찾기',select:'선택',cancel:'취소',selectAgain:'다시 선택',move:'이동',done:'완료',pick:'선택',target:'이동',promo:NAMES[PROMOTIONS[this.promo]]}[this.stage]):this.info.label;
-    return {hex:toDtmsHex(frame),textHex:toHex([...coord(sqName(this.focus)),0,...(mode==='korean'?korean(label):latin(label))]),line:viewLabel(this.view)+(this.view==='overview'?'':' '+zoomRegionLabel('w',this.focus,this.view))+' · '+sqName(this.focus)+' · '+this.info.title,code:sqName(this.focus)+' '+label};
+    return {hex:toDtmsHex(frame),textHex:toHex([...coord(sqName(this.focus)),0,...(mode==='korean'?korean(label):latin(label))]),line:viewLabel(this.view)+(this.view==='overview'?'':' '+zoomRegionLabel('w',this.focus,this.view))+' · '+sqName(this.focus),code:sqName(this.focus)+' '+label};
  }
 }

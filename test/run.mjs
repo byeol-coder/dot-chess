@@ -208,7 +208,7 @@ test('체스 무승부: 같은 색 비숍만 남은 판',()=>{
 test('초보자 기본 연습: 닷패드 6키만으로 탐색·선택·취소·재선택·이동·완료',()=>{
  const t=new Tutorial();
  assert.equal(t.stage,'explore');
- for(const key of ['RIGHT','DOWN','DOWN'])t.handle(key);
+ for(const key of ['DOWN','DOWN'])t.handle(key);
  assert.equal(t.focus,sqIndex('e2'));assert.equal(t.stage,'select');
  t.handle('SELECT');assert.equal(t.stage,'cancel');assert.equal(t.selected,true);
  t.handle('BACK');assert.equal(t.stage,'selectAgain');assert.equal(t.selected,false);
