@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>닷 체스 · DOT CHESS</title>
-<meta name="claude:search" content="닷패드로 하는 촉각 체스 게임. 말 여섯 가지를 하나씩 배우고, 컴퓨터와 두거나 닷패드 2대로 친구와 두고, 여럿이 리그전 대회를 연다. 방향키와 Enter, F1~F4 또는 닷패드 키로 조작하며 말은 닷패드에 점자 글자로 나온다. 점자 디스플레이용 체스, 시각장애 학생 체스 대회, 밤의 성과 명조 제목의 판타지 분위기.">
-<script src="https://dot-games-host.vercel.app/tts.js"></script>
+<meta name="claude:search" content="닷패드로 하는 촉각 체스 게임. 말 여섯 가지를 하나씩 배우고, 컴퓨터와 두거나 닷패드 2대로 친구와 두고, 여럿이 리그전 대회를 연다. 방향키와 Enter, F1~F4 또는 닷패드 키로 조작하며 4×4 촉각 확대판과 8×8 점자 전체판, 20셀 상태줄로 플레이한다. 점자 디스플레이용 체스, 시각장애 학생 체스 대회, 밤의 성과 명조 제목의 판타지 분위기.">
+<script defer src="https://dot-games-host.vercel.app/tts.js"></script>
 <style>
 /* 닷 체스 · DOT CHESS — 화면 스타일
    틀은 dot-games-host 공통 규칙: 전체 화면 .stage, 위쪽 .status 알약, .hud, 판, .howto, 아래 .controls(흰 알약 단추),
@@ -203,6 +203,39 @@ select:focus-visible,.btn:focus-visible{outline:3px solid var(--cursor);outline-
 .cell.selected-origin{box-shadow:inset 0 0 0 2px #d0a957;}
 .cell.capture-target{outline:2px dashed #d0a957;outline-offset:-5px;}
 
+.braille-code{font:600 11px/1.35 var(--font-ui);color:var(--btn-ink);overflow-wrap:anywhere;text-align:center;margin-top:3px;}
+.braille-code:empty{display:none;}
+.assign{overflow-y:auto;align-items:safe center;}
+.assign-card{max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;}
+.pinwrap{max-width:calc(100vw - 20px);}
+.pinpad{min-width:0;max-width:100%;}
+.pinpad canvas{max-width:100%;height:auto;aspect-ratio:3/2;}
+.padkeys button:focus-visible{outline:3px solid #FFC400;outline-offset:2px;}
+@media (max-width:360px){.pinwrap.show{gap:5px;padding:5px;}.pinpad{width:calc((100vw - 35px)/2);}.pinpad:only-child{width:156px;}.padkeys button{font-size:10px;}}
+@media (max-height:500px){.stage{overflow-y:auto;}#scene-play{flex:1 0 auto;}#scene-play .board-area{min-height:240px;}.pinwrap{position:relative;top:auto;left:auto;flex:0 0 auto;}}
+/* Text contrast: keep orange accent, darken button fill under white text. */
+.btn-primary{background:linear-gradient(135deg,#B94310,#A72E00);}
+.btn.dpbtn[data-on="1"]{background:#127B42;}
+.padkeys button.main{background:#A72E00;}
+
+/* Cinematic material layer: no new renderer, textures, or download. */
+.stage{background:radial-gradient(ellipse at 50% -15%,rgba(216,179,113,.13),transparent 49%),radial-gradient(ellipse at 16% 77%,#25334d 0,transparent 46%),radial-gradient(ellipse at 84% 92%,#332a30 0,transparent 39%),linear-gradient(155deg,#151d36,#080d1d 72%);}
+#castle{filter:drop-shadow(0 9px 22px rgba(0,0,0,.48));}
+.logo{text-shadow:0 2px 0 #6d5228,0 5px 23px #d4b47840;}
+.node .card{background:linear-gradient(115deg,#212c47f5,#10172cf5 76%);border-color:#62708f;box-shadow:0 8px 18px -12px #000;}
+.node.cursor .card,.node:focus-visible .card{border-color:var(--cursor);}
+.board{background:linear-gradient(135deg,#a78a51 0%,#55452f 20%,#ccb17b 50%,#51432d 80%,#af9363 100%);border-color:#e0c795;box-shadow:0 0 0 5px #17191f,0 0 0 6px #796442,0 20px 55px -12px #000c;}
+.cell{background:linear-gradient(145deg,#172136,#111a2a);box-shadow:inset 0 0 0 1px #ffffff08;}
+.cell.light{background:linear-gradient(145deg,#34435e,#243149);}
+.cell.last{background:linear-gradient(145deg,#4c5070,#35405b);}
+.cell .w{color:#fff0bf;filter:drop-shadow(0 2px 1px #000b);}
+.cell .b{color:#a5bfed;filter:drop-shadow(0 2px 1px #000b);}
+.cell.target{background-image:radial-gradient(circle,var(--cursor) 0 13%,transparent 14%);}
+.cell.arrive .glyph{animation:arrive .24s ease-out;}
+.status,.hud{box-shadow:0 8px 20px -9px #000b;}
+.result-card{background:radial-gradient(ellipse at 50% 0,#3a3541,#141c31 48%,#0b1022);box-shadow:0 15px 65px #000b;}
+@media(prefers-reduced-motion:reduce){.cell.arrive .glyph,.cell.burst{animation:none!important;}.intro{display:none!important;}}
+
 </style>
 </head>
 <body>
@@ -217,7 +250,7 @@ select:focus-visible,.btn:focus-visible{outline:3px solid var(--cursor);outline-
       <h1 class="logo">닷 체스</h1>
       <hr class="rule">
     </div>
-    <div class="status" data-turn="none"><span class="dot" aria-hidden="true"></span><span id="menuTitle"></span></div>
+    <div class="status" data-turn="none"><span class="dot" aria-hidden="true"></span><span id="menuTitle" role="status" aria-live="polite"></span></div>
     <div class="setup" id="setup" hidden></div>
     <div class="standings-wrap" id="standingsWrap" hidden><table class="standings" id="standings"></table></div>
     <canvas id="lessonVisual" width="360" height="240" role="img" aria-label="말 모양 또는 이동 방향 촉각 미리보기" hidden></canvas>
@@ -256,10 +289,10 @@ select:focus-visible,.btn:focus-visible{outline:3px solid var(--cursor);outline-
 
 <div class="assign" id="assign" hidden>
   <div class="assign-card" role="dialog" aria-modal="true" aria-labelledby="assignTitle" aria-describedby="assignDesc">
-    <h2 id="assignTitle">닷패드 배정</h2>
-    <p id="assignDesc">흰 말은 1P 닷패드, 검은 말은 2P 닷패드예요. 시작하면 각 닷패드 점자 줄에 1P, 2P가 나와요.</p>
-    <div class="assign-row"><span class="tag p1" aria-hidden="true">1P</span><select id="asP1" class="btn" aria-label="1P 닷패드"></select></div>
-    <div class="assign-row"><span class="tag p2" aria-hidden="true">2P</span><select id="asP2" class="btn" aria-label="2P 닷패드"></select></div>
+    <h2 id="assignTitle">닷패드·모나크 배정</h2>
+    <p id="assignDesc">흰 말은 1P, 검은 말은 2P예요. 닷패드 점자 줄 또는 모나크 오른쪽 영역에서 자리를 확인하세요.</p>
+    <div class="assign-row"><span class="tag p1" aria-hidden="true">1P</span><select id="asP1" class="btn" aria-label="1P 촉각 기기"></select></div>
+    <div class="assign-row"><span class="tag p2" aria-hidden="true">2P</span><select id="asP2" class="btn" aria-label="2P 촉각 기기"></select></div>
     <div class="assign-err" id="asErr" role="alert"></div>
     <div class="assign-actions">
       <button id="asSwap" class="btn" type="button">1P·2P 바꾸기</button>
@@ -309,7 +342,12 @@ const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 // variant: 'standard' | 'pawnwar'(폰만 두고 먼저 끝줄에 닿으면 승리)
 //        | 'collect'(흰 쪽만 계속 두며 판 위의 별=검은 말을 모두 모으면 성공)
 function parseFen(fen = START_FEN, variant = 'standard') {
-  const [rows, turn, castling, ep, half, full] = fen.split(' ');
+  if(typeof fen!=='string')throw new Error('잘못된 FEN');
+  const [rows, turn, castling, ep, half, full] = fen.trim().split(/\s+/);
+  if(!rows||rows.split('/').length!==8||!rows.split('/').every(row=>/^[prnbqkPRNBQK1-8]+$/.test(row)&&[...row].reduce((n,c)=>n+(/[1-8]/.test(c)?Number(c):1),0)===8)||
+     (turn&&!['w','b'].includes(turn))||(castling&&!/^(?:-|K?Q?k?q?)$/.test(castling))||(ep&&!/^(?:-|[a-h][36])$/.test(ep))||
+     (half!==undefined&&(!/^\d+$/.test(half)||!Number.isSafeInteger(Number(half))))||(full!==undefined&&(!/^\d+$/.test(full)||Number(full)<1||!Number.isSafeInteger(Number(full))))||
+     !['standard','collect','pawnwar'].includes(variant))throw new Error('잘못된 FEN: '+fen);
   const board = [];
   for (const ch of rows) {
     if (ch === '/') continue;
@@ -341,7 +379,12 @@ function toFen(s) {
 }
 
 // 같은 국면인지 비교할 때 쓰는 열쇠 (수 번호 제외)
-const positionKey = (s) => toFen(s).split(' ').slice(0, 4).join(' ');
+function positionKey(s){
+  const parts=toFen(s).split(' ').slice(0,4);
+  // 앙파상 권리가 실제 합법 수로 존재할 때만 국면 차이를 만든다.
+  if(s.ep>=0&&!legalMoves(s).some(m=>m.flag==='ep'))parts[3]='-';
+  return parts.join(' ');
+}
 
 const KNIGHT = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
 const KING = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
@@ -401,7 +444,7 @@ function pseudoMoves(s) {
         if (!inside(r + dir, f + df)) continue;
         const to = (r + dir) * 8 + f + df;
         if (board[to] && sideOf(board[to]) !== turn) push(to);
-        else if (to === s.ep) moves.push({ from, to, piece: p, capture: turn === 'w' ? 'p' : 'P', flag: 'ep' });
+        else if (to === s.ep && !board[to] && board[r*8+(f+df)]===(turn==='w'?'p':'P')) moves.push({ from, to, piece: p, capture: turn === 'w' ? 'p' : 'P', flag: 'ep' });
       }
     } else if (t === 'n' || t === 'k') {
       for (const [dr, df] of t === 'n' ? KNIGHT : KING) {
@@ -833,7 +876,18 @@ const toHex = (cells) => {
   return a.map((b) => (b < 16 ? '0' : '') + b.toString(16)).join('');
 };
 
-return { br, latin, BR, coord, letter, toHex };
+// 실전 상태줄: [자리] [차례] [좌표] [말/색] [행동] [보기]. 로마자/수표 포함
+// 최대 20셀. 필드 전체를 보존하고 자르지 않는다. 한국어 전문 번역은 별도 검수.
+function gameCells({seat=0,turn, square, piece, action, view}){
+  const parts=[];
+  if(seat)parts.push(latin(String(seat)));
+  parts.push(latin(turn),coord(square),latin(piece),latin(action),latin(view==='overview'?'a':'z'));
+  const cells=parts.flatMap((part,i)=>i?[0,...part]:part);
+  if(cells.length>20)throw new Error('20셀 대국 상태줄 초과: '+cells.length);
+  return cells;
+}
+
+return { br, latin, BR, coord, letter, toHex, gameCells };
 })();
 
 // ───── ./src/tutorial.js ─────
@@ -978,7 +1032,7 @@ const { parseFen, toFen, legalMoves, makeMove, status, positionKey, sqName, side
 const { renderBoardView, toDtmsHex, viewPos, fromViewPos, zoomRegionLabel, renderGlyphFrame, PIECE_SHAPES } = __m['tactile'];
 const { chooseMove } = __m['ai'];
 const { lessonById } = __m['lessons'];
-const { BR, coord, letter, toHex, latin, br } = __m['braille'];
+const { BR, coord, letter, toHex, latin, br, gameCells } = __m['braille'];
 
 const PIECE = { p: '폰', n: '나이트', b: '비숍', r: '룩', q: '퀸', k: '킹' };
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -1058,7 +1112,7 @@ class Session {
     if (cmd === 'STATUS') { this._tell(this._statusText(seat, st)); return this._flush(); }
     if (cmd === 'BOARD') { this._tell(this._boardText()); return this._flush(); }
     if (cmd === 'HELP') { this._tell(`${this.lesson ? this.lesson.rule + ' ' : ''}패닝 좌우, F3 위, F4 아래로 탐색. F1로 선택하고 이동해요. F2는 취소 또는 게임 메뉴. 메뉴에서 4 곱하기 4 확대판과 8 곱하기 8 전체판을 전환해요. 대국은 자동 저장되고 저장하고 메뉴로에서 나갈 수 있어요. 양쪽 패닝은 현황 안내.`); return this._flush(); }
-    if (cmd === 'UNDO') return this._undo();
+    if (cmd === 'UNDO') { if(this.paused){this._tell('닷패드를 기다리는 중이에요.');return this._flush();} if(st.over){this._tell(this._resultText(st));return this._flush();} return this._undo(); }
     // 상대 차례라도 자기 판을 탐색할 수 있다. 말 선택/이동은 자기 차례에만 가능.
     if (DIRECTIONS[cmd]) {
       if (!this.paused && !st.over) this._step(seat, cmd);
@@ -1085,6 +1139,7 @@ class Session {
   point(sq) {
     const seat = this.currentMover();
     if (!seat || this.paused) return this._flush();
+    if(seat.phase==='promo'){this._tell('바꿀 말을 먼저 고르고 F1을 눌러 주세요.');return this._flush();}
     const moves = legalMoves(this.state);
     if (seat.phase === 'target' && seat.targets.includes(sq)) { seat.focus = sq; this._main(seat); }
     else if (moves.some((m) => m.from === sq)) { seat.phase = 'pick'; seat.targets = []; seat.focus = sq; this._main(seat); }
@@ -1159,7 +1214,7 @@ class Session {
 
   _back(seat) {
     if (seat.phase === 'promo') { seat.phase = 'target'; this._tell(this._describeTarget(seat, seat.focus)); }
-    else if (seat.phase === 'target') { seat.phase = 'pick'; seat.focus = seat.from; seat.targets = []; this._tell(`내려놓았어요. ${this._describe(seat.focus)}`); }
+    else if (seat.phase === 'target') { seat.phase = 'pick'; seat.focus = seat.from; seat.targets = []; seat.from=-1; this._tell(`내려놓았어요. ${this._describe(seat.focus)}`); }
     else this._tell('고른 말이 없어요.');
   }
 
@@ -1241,6 +1296,7 @@ class Session {
 
   _statusText(seat, st) {
     if (st.over) return this._resultText(st);
+    if(this.paused)return '닷패드 연결을 기다리는 중이에요.';
     const mover = this.currentMover();
     let t = `${this.solo ? '내' : mover.name} 차례.`;
     if (st.check) t += ' 체크예요. 킹을 지켜요.';
@@ -1284,8 +1340,8 @@ class Session {
       board: this.state.board, side: seat.side, focus: seat.focus, collect: this.collect,
       selected: seat.phase === 'pick' ? -1 : seat.from, targets: seat.phase === 'pick' ? [] : seat.targets, myTurn: mine && !this.paused && !opts.tagOnly,
     });
-    const { cells, line } = this._braille(seat, mine, opts);
-    return { hex: toDtmsHex(frame), textHex: toHex(cells), cells, line };
+    const { cells, line, code } = this._braille(seat, mine, opts);
+    return { hex: toDtmsHex(frame), textHex: toHex(cells), cells, line, code };
   }
 
   _braille(seat, mine, opts) {
@@ -1299,16 +1355,15 @@ class Session {
       const w = !st.winner ? 'draw' : st.winner === seat.side ? 'win' : 'lose';
       return { cells: [...tag, ...BR[w]], line: label + { win: '이김', lose: '짐', draw: '비김' }[w] };
     }
-    const name = sqName(seat.focus);
+    const name=sqName(seat.focus),p=this.state.board[seat.focus];
     const mode=seat.view==='overview'?'전체판':'확대판 '+zoomRegionLabel(seat.side,seat.focus);
-    const modeCells=[...latin(seat.view==='overview'?'all':'z'),0];
-    if (!mine) return { cells: [...tag, ...modeCells, ...coord(name), 0, ...latin('wait')].slice(0,20), line: `${label}${mode} · 상대 차례 · ${this._describe(seat.focus)}` };
-    if (seat.phase === 'promo') return { cells: [...tag, ...modeCells, ...coord(name), 0, ...letter(PROMO[seat.promoIdx])].slice(0,20), line: `${label}${mode} · ${name} ${PROMO[seat.promoIdx]}` };
-    const p=this.state.board[seat.focus], opponent=p&&sideOf(p)!==seat.side;
-    const glyph=p ? (this.collect&&opponent ? latin('star') : [...(opponent?br('6'):[]),...latin(p.toLowerCase())]) : latin('empty');
-    const flag=seat.phase==='target' ? (seat.targets.includes(seat.focus) ? (p?'take':'go') : 'no') : st.check?'ck':'';
-    const compact=[...tag,...coord(name),0,...glyph,...(flag?[0,...latin(flag)]:[])];
-    return { cells: [...compact,...(compact.length+modeCells.length<=20?[0,...modeCells.slice(0,-1)]:[])].slice(0,20), line: `${label}${mode} · 내 차례 · ${this._describe(seat.focus)}${flag?' · '+(flag==='ck'?'체크':flag==='no'?'이동 불가':'이동 가능'):''}` };
+    const piece=seat.phase==='promo'?seat.side+PROMO[seat.promoIdx]:p?(this.collect&&sideOf(p)==='b'?'st':sideOf(p)+p.toLowerCase()):'em';
+    const capture=Boolean(p)||this.state.ep===seat.focus&&this.state.board[seat.from]?.toLowerCase()==='p';
+    const action=!mine?'wait':seat.phase==='promo'?'prom':seat.phase==='target'?(seat.focus===seat.from?'hold':seat.targets.includes(seat.focus)?(capture?'take':'go'):'no'):st.check?'ck':this._targetsOf(seat.focus).length?'pick':'look';
+    const cells=gameCells({seat:two?seat.no:0,turn:mine?'my':'op',square:name,piece,action,view:seat.view});
+    const kor={wait:'상대 차례',prom:'승급 '+PIECE[PROMO[seat.promoIdx]],hold:'선택한 말',take:'잡기 가능',go:'이동 가능',no:'이동 불가',ck:'체크',pick:'선택 가능',look:'탐색'};
+    const detail=seat.phase==='promo'?name: this._describe(seat.focus);
+    return {cells,line:`${label}${mode} · ${mine?'내 차례':'상대 차례'} · ${detail} · ${kor[action]}`,code:`${two?seat.no+' ':''}${mine?'my':'op'} ${name} ${piece} ${action} ${seat.view==='overview'?'a':'z'}`};
   }
 
   _tell(text) { if (text) this._say.push(text); }
@@ -1335,9 +1390,13 @@ class Session {
 
   static restore(json, opts = {}) {
     const d = JSON.parse(json);
+    if(!d||!['cpu','lesson','pvp'].includes(d.kind)||typeof d.fen!=='string'||!Array.isArray(d.history)||!Array.isArray(d.seats)||d.seats.length!==(d.kind==='pvp'?2:1)||!Array.isArray(d.names)||d.names.length!==d.seats.length||!d.names.every(n=>typeof n==='string')||(d.kind==='lesson'&&!lessonById(d.lesson)))throw new Error('잘못된 저장 데이터');
+    const validSq=n=>Number.isInteger(n)&&n>=0&&n<64;
+    if(!d.seats.every((x,i)=>x&&x.no===i+1&&x.id==='P'+(i+1)&&x.side===(i===0?'w':'b')&&validSq(x.focus)&&['pick','target','promo'].includes(x.phase)&&Array.isArray(x.targets)&&x.targets.every(validSq)&&(x.phase==='pick'||validSq(x.from))&&Number.isInteger(x.promoIdx)&&x.promoIdx>=0&&x.promoIdx<4))throw new Error('잘못된 저장 커서');
+    if(d.history.some(h=>!h||typeof h.fen!=='string'||!['w','b'].includes(h.side)))throw new Error('잘못된 대국 이력');
     const s = new Session({ ...opts, kind: d.kind, lesson: d.lesson, level: d.level, moveLimit: d.moveLimit, allowUndo: d.allowUndo, names: d.names, fen: d.fen, variant: d.variant });
     s.history = d.history.map((h) => ({ ...h, state: parseFen(h.fen, d.variant) }));
-    s.lastMove = d.lastMove; s.seats = d.seats.map((x) => ({ ...x, view:x.view==='overview'?'overview':'zoom' }));
+    s.lastMove = d.lastMove; s.seats = d.seats.map((x) => ({ ...x, view:x.view==='overview'?'overview':'zoom',...(x.phase==='pick'?{from:-1,targets:[]}: {}) }));
     return s;
   }
 }
@@ -1435,12 +1494,12 @@ function monarchKey(k, keyCode, detail, KeyCodes) {
   return { keyCode, dir, pad };
 }
 
-async function ask(path, init) {
+async function ask(path, init, acceptEmpty=false) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 3000);
   try {
     const res = await fetch(DOT_TUNES_BASE + path, { credentials: 'omit', signal: ctl.signal, ...init });
-    return res.ok ? await res.json() : null;
+    return res.ok ? (acceptEmpty?true:await res.json()) : null;
   } catch (e) {
     return null; // Dot Tunes 가 없으면 여기로 온다 — 조용히 넘어간다
   } finally {
@@ -1473,14 +1532,14 @@ const fit = (hex, cells) => {
  * Dot Tunes 가 없으면 null.
  * @returns {Promise<null | { devices, send(graphicHex, textHex), allUp(), allDown(), status(), close() }>}
  */
-async function openDotTunes({ onKey, onDevices, onTap } = {}) {
+async function openDotTunes({ onKey, onDevices, onTap, isActive=()=>true } = {}) {
   const first = await ask('/connect');
   if (!first || first.app !== 'dot-tunes') return null;
 
   let devices = first.devices || [];
-  let closed = false;
+  let closed = false,revision=0;
   const setDevices = (d) => {
-    const before = new Set(devices.map((x) => x.address));
+    revision++;const before = new Set(devices.map((x) => x.address));
     devices = d || [];
     // 다시 붙은 닷패드에는 그 닷패드의 마지막 화면을 다시 보낸다 (주소가 같으면 같은 닷패드)
     for (const x of devices) if (!before.has(x.address)) resend(x.address);
@@ -1490,21 +1549,21 @@ async function openDotTunes({ onKey, onDevices, onTap } = {}) {
   const es = new EventSource(DOT_TUNES_BASE + '/events');
   es.addEventListener('devices', (e) => { try { setDevices(JSON.parse(e.data).devices); } catch (_) {} });
   es.addEventListener('tap', (e) => {
-    try { const t = JSON.parse(e.data); if (!closed && onTap) onTap(t); } catch (_) {}
+    try { const t = JSON.parse(e.data); if (!closed && isActive() && onTap) onTap(t); } catch (_) {}
   });
   es.addEventListener('key', (e) => {
     try {
       const k = JSON.parse(e.data);
-      if (closed || !onKey || isRawKey(k.keyCode)) return;
+      if (closed || !isActive() || !onKey || isRawKey(k.keyCode)) return;
       onKey(k.keyCode, k.detail || '', k);
     } catch (_) {}
   });
   // 다시 붙으면(Dot Tunes 재시작 등) 목록을 새로 받는다. 끊기면 브라우저가 알아서 다시 붙는다(retry 2000).
   const refreshDevices = async () => {
     if(closed) return 'gone';
-    const r=await ask('/connect');
+    const started=revision;const r=await ask('/connect');
     if(closed||!r||r.app!=='dot-tunes') return 'gone';
-    setDevices(r.devices); return devices.length?'ok':'waiting';
+    if(started===revision)setDevices(r.devices); return devices.length?'ok':'waiting';
   };
   es.onopen = refreshDevices;
   // 일부 연결 변경 이벤트가 누락되어도 SSE가 살아 있으면 목록을 다시 확인한다.
@@ -1517,16 +1576,18 @@ async function openDotTunes({ onKey, onDevices, onTap } = {}) {
   const screens = new Map(); // key → { g, t, dirty }
   let inFlight = false;
   async function pump() {
-    if (inFlight || closed) return;
+    if (inFlight || closed || !isActive()) return;
     let key = null, scr = null;
-    for (const [k, v] of screens) if (v.dirty) { key = k; scr = v; break; }
+    for (const [k, v] of screens) if (v.dirty && (!k || devices.some(d=>d.address===k))) { key = k; scr = v; break; }
     if (!scr) return;
-    scr.dirty = false; inFlight = true;
+    scr.dirty = false; inFlight = true; const sentRevision=scr.rev;
     const s = sizes(key);
     const body = { SENDER: 'CANVAS', TYPE: 'PRINT_DOTPAD', GRAPHIC_HEX: fit(scr.g, s.g), TEXT_HEX: fit(scr.t, s.t) };
     if (key) body.TARGETS = [key];
     try {
-      await ask('/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const ok=await ask('/send', { method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},true);
+      if(!ok&&!closed&&scr.rev===sentRevision&&scr.retries<2){scr.retries++;setTimeout(()=>{if(!closed&&scr.rev===sentRevision){scr.dirty=true;pump();}},200*scr.retries);}
+      else if(ok&&scr.rev===sentRevision)scr.retries=0;
     } finally {
       inFlight = false;
       pump();
@@ -1535,10 +1596,10 @@ async function openDotTunes({ onKey, onDevices, onTap } = {}) {
   function update(key, graphicHex, textHex) {
     if (closed) return;
     let scr = screens.get(key);
-    if (!scr) { scr = { g: '', t: '', dirty: false }; screens.set(key, scr); } // 처음엔 빈 화면(전부 0) 위에 덮는다
+    if (!scr) { scr = { g: '', t: '', dirty: false,rev:0,retries:0 }; screens.set(key, scr); } // 처음엔 빈 화면(전부 0) 위에 덮는다
     if (graphicHex != null) scr.g = graphicHex;
     if (textHex != null) scr.t = textHex;
-    scr.dirty = true;
+    scr.rev++;scr.retries=0;scr.dirty = true;
     if (!inFlight) queueMicrotask(pump);
   }
   const send = (graphicHex, textHex) => update('', graphicHex, textHex);
@@ -1546,7 +1607,7 @@ async function openDotTunes({ onKey, onDevices, onTap } = {}) {
   const sendTo = (address, graphicHex, textHex) => update(String(address || ''), graphicHex, textHex);
   function resend(address) {
     const scr = screens.get(address);
-    if (scr && !closed) { scr.dirty = true; if (!inFlight) queueMicrotask(pump); }
+    if (scr && !closed) { scr.rev++;scr.retries=0;scr.dirty = true; if (!inFlight) queueMicrotask(pump); }
   }
   // 전체 보내기('')는 닷패드 크기(600자)로 낸다 — 모나크는 600자를 가운데에 놓고, 닷패드에는 960자가 가지 않는다.
   const sizes = (address) => {
@@ -1585,7 +1646,7 @@ async function openDotTunes({ onKey, onDevices, onTap } = {}) {
  * - 키 콜백은 SDK 와 같은 (device, keyCode, detail) 로 부른다. device.address 로 어느 닷패드의 키인지 안다.
  * @returns {Promise<null | object>}
  */
-async function openDotTunesSdk({ DataCodes }) {
+async function openDotTunesSdk({ DataCodes, isActive=()=>true }) {
   let msgCb = null, keyCb = null, wasOn = false;
   const listeners = new Set(); // 닷패드 목록이 바뀔 때마다 (여러 대를 쓰는 게임용)
   const emit = (devs) => {
@@ -1597,6 +1658,7 @@ async function openDotTunesSdk({ DataCodes }) {
   };
   const tapListeners = new Set();
   const link = await openDotTunes({
+    isActive,
     onKey: (keyCode, detail, k) => { if (keyCb) keyCb(k, keyCode, detail); },
     onDevices: emit,
     onTap: (t) => { for (const fn of tapListeners) { try { fn(t); } catch (_) {} } },
@@ -1661,6 +1723,7 @@ __m['pad'] = await (async () => {
 // 기본 키 → 패닝 좌/우 LEFT/RIGHT · F1 SELECT · F2 BACK · F3 UP · F4 DOWN · 동시 패닝 STATUS. 길게 F1 BOARD / F2 GAME_MENU는 지원 시 보조 경로.
 
 const dtLink = __m['dot-tunes-link'];
+const {fromDtmsHex,PAD_W,PAD_H} = __m['tactile'];
 
 // SDK 는 안에서 다른 파일을 불러오는 ES 모듈이라 index.html 에 넣지 않고 주소로 불러온다. 공식 주소가 안 되면 index.html 옆의 같은 이름 파일을 쓴다.
 // 순수 매핑: 장비가 보고한 키에만 반응. LPF2 는 실제 지원될 때만 선택적으로 사용.
@@ -1672,102 +1735,138 @@ function padCommand(keyCode, dir, KeyCodes = {}) {
   return null;
 }
 
-function createPads({ onCommand, onState, onDevices }) {
-  const SDK_URLS = ['https://tactileworlds.com/DotPadSDK-3.0.5.js', new URL('./DotPadSDK-3.0.5.js', location.href).href];
-  let sdk = null, directSdk = null, dtMod = null, scanner = null, KeyCodes = null, DataCodes = null;
-  let connected = false, offDevices = null;
-
-  const keyToCommand = (device, keyCode, detail) => {
-    if (!KeyCodes) return null;
-    const mk = dtMod && dtMod.monarchKey ? dtMod.monarchKey(device, keyCode, detail, KeyCodes) : { keyCode, dir: null };
-    return padCommand(mk.keyCode, mk.dir, KeyCodes);
+function createPads({onCommand,onState,onDevices,isActive=()=>true}) {
+  const SDK_URLS=['https://tactileworlds.com/DotPadSDK-3.0.5.js',new URL('./DotPadSDK-3.0.5.js',location.href).href];
+  const fallbackKeys=Object.fromEntries(['PanningLeft','PanningRight','PanningAll','KeyFunction1','KeyFunction2','KeyFunction3','KeyFunction4','LPF1','LPF2'].map(k=>[k,k]));
+  let sdk=null,directSdk=null,scanner=null,directKeyCodes=fallbackKeys,KeyCodes=fallbackKeys,DataCodes={Connected:'Connected',Disconnected:'Disconnected'};
+  let connected=false,offDevices=null,tunesAttempt=null,initTask=null,initializing=false,loadingDirect=null,connecting=false,readyTimer=0;
+  const directHasDevices=()=>{try{return !!directSdk?.getConnectedDevices()?.length;}catch(e){return false;}};
+  const keyToCommand=(device,keyCode,detail)=>{
+    if(keyCode==='MonarchKey'){
+      if(detail==='PLUS'||detail==='MINUS')return 'ZOOM';
+      if(detail==='BACK'||detail==='ESCAPE')return 'BACK';
+      if(detail==='ENTER'||detail==='SELECT')return 'SELECT';
+    }
+    const mk=dtLink.monarchKey(device,keyCode,detail,KeyCodes);
+    return padCommand(mk.keyCode,mk.dir,KeyCodes);
   };
-
-  const padMsg = (device, code) => {
-    if (code === DataCodes.Connected) {
-      connected = true; onState('connected');
-      if (sdk?.isDotTunes) onState('ready');
-      else setTimeout(() => { if (!connected) return; try { sdk.displayAllDown(); } catch (e) {} setTimeout(() => {if(connected)onState('ready');}, 300); }, 200);
-    } else if (code === DataCodes.Disconnected) { connected = false; onState(sdk && sdk.isDotTunes ? 'waiting' : 'off'); }
-  };
-  const padKey = (device, keyCode, detail) => {
-    const cmd = keyToCommand(device, keyCode, detail);
-    if (cmd) onCommand(cmd, (device && device.address) || '');
-  };
-
-  async function useDotTunes() { // 직접 연결이 있으면 Dot Tunes 를 쓰지 않는다
-    if (!dtMod || (sdk && sdk.isDotTunes) || (directSdk && directSdk.getConnectedDevices().length)) return false;
-    const a = await dtMod.openDotTunesSdk({ DataCodes });
-    if (!a) return false;
-    if (directSdk && directSdk.getConnectedDevices().length) { a.close(); return false; }
-    sdk = a; sdk.setCallBack(padMsg, padKey);
-    offDevices = sdk.onDevices((devs) => onDevices(devs));
-    if (!sdk.connected) onState('waiting'); // 0대여도 Dot Tunes 모드 — «기다리는 중», 직접 연결은 하지 않는다
-    return true;
+  function padMsg(device,code,source,codes){
+    if(source!==sdk)return;
+    if(code===codes.Connected){
+      clearTimeout(readyTimer);onState('connected');
+      if(source.isDotTunes){connected=true;onState('ready');}
+      else{connected=false;readyTimer=setTimeout(()=>{if(sdk!==source)return;try{source.displayAllDown();}catch(e){}
+        readyTimer=setTimeout(()=>{if(sdk===source){connected=true;onState('ready');}},300);
+      },200);}
+    }else if(code===codes.Disconnected){
+      clearTimeout(readyTimer);connected=false;onState(source.isDotTunes?'waiting':'off');
+    }
   }
-
+  function padKey(device,keyCode,detail,source){
+    if(source!==sdk||!connected||!isActive())return;
+    const cmd=keyToCommand(device,keyCode,detail);
+    if(cmd)onCommand(cmd,device?.address||'');
+  }
+  function attach(source,codes){
+    source.setCallBack((d,c)=>padMsg(d,c,source,codes),(d,k,v)=>padKey(d,k,v,source));
+  }
+  async function useDotTunes(){
+    if(sdk?.isDotTunes)return true;
+    if(directHasDevices()||connecting)return false;
+    if(tunesAttempt)return tunesAttempt;
+    tunesAttempt=(async()=>{
+      try{
+        // Dot Tunes key codes are name strings; it doesn't require the direct SDK module.
+        const codes={Connected:'Connected',Disconnected:'Disconnected'};
+        const a=await dtLink.openDotTunesSdk({DataCodes:codes,isActive});
+        if(!a)return false;
+        if(directHasDevices()||sdk?.isDotTunes){a.close();return !!sdk?.isDotTunes;}
+        sdk=a;KeyCodes=fallbackKeys;connected=false;attach(a,codes);
+        offDevices=a.onDevices(devs=>onDevices(devs));
+        if(!a.connected)onState('waiting');
+        return true;
+      }catch(e){return false;}
+    })();
+    try{return await tunesAttempt;}finally{tunesAttempt=null;}
+  }
+  async function loadDirect(){
+    if(directSdk)return true;
+    if(loadingDirect)return loadingDirect;
+    loadingDirect=(async()=>{
+      let m=null;
+      for(const url of SDK_URLS){try{m=await import(/* @vite-ignore */ url);break;}catch(e){}}
+      if(!m)return false;
+      try{directSdk=new m.DotPadSDK();scanner=new m.DotPadScanner();DataCodes=m.DataCodes;
+        if(!sdk?.isDotTunes){sdk=directSdk;KeyCodes=m.KeyCodes;attach(directSdk,DataCodes);}
+        directKeyCodes=m.KeyCodes;return true;
+      }catch(e){directSdk=null;return false;}
+    })();
+    try{return await loadingDirect;}finally{loadingDirect=null;}
+  }
+  function sendDevice(d,hex,textHex){
+    if(!d||!sdk?.isDotTunes||!isActive())return;
+    try{
+      if(dtLink.isMonarch(d)){
+        const pins=fromDtmsHex(hex),grid=Array.from({length:PAD_H},(_,y)=>pins.slice(y*PAD_W,(y+1)*PAD_W));
+        const bytes=(textHex.match(/../g)||[]).map(v=>parseInt(v,16));
+        let split=11;for(let i=10;i>=5;i--)if(bytes[i]===0&&bytes.slice(i+1).findLastIndex(v=>v!==0)<11){split=i;break;}
+        const rest=bytes.slice(split);if(rest[0]===0)rest.shift();
+        sdk.sendTo(d.address,dtLink.monarchPanel(grid,[bytes.slice(0,split),rest]),'');
+      }else{
+        const w=(d.graphicCols||30)*2,h=(d.graphicLines||10)*4;
+        if(w>=PAD_W&&h>=PAD_H&&(w!==PAD_W||h!==PAD_H)&&w<=192&&h<=128){
+          const pins=fromDtmsHex(hex),grid=dtLink.newGrid(w,h),x0=Math.floor((w-PAD_W)/2),y0=Math.floor((h-PAD_H)/2);
+          for(let y=0;y<PAD_H;y++)grid[y+y0].set(pins.slice(y*PAD_W,(y+1)*PAD_W),x0);
+          sdk.sendTo(d.address,dtLink.encodeGrid(grid),textHex);
+        }else if(w===PAD_W&&h===PAD_H)sdk.sendTo(d.address,hex,textHex);
+      }
+    }catch(e){}
+  }
   return {
-    get connected() { return connected; },
-    get isDotTunes() { return !!(sdk && sdk.isDotTunes); },
-    /** Dot Tunes 에 붙어 있는 닷패드들 (address · name · alias) */
-    devices() { return sdk && sdk.isDotTunes ? sdk.devices : []; },
-
-    async init() {
-      try {
-        dtMod = dtLink;
-        let m = null;
-        for (const url of SDK_URLS) { try { m = await import(/* @vite-ignore */ url); break; } catch (e) {} }
-        if (m) {
-          KeyCodes = m.KeyCodes; DataCodes = m.DataCodes;
-          directSdk = new m.DotPadSDK(); sdk = directSdk; scanner = new m.DotPadScanner();
-          sdk.setCallBack(padMsg, padKey);
-        } else { // SDK 를 못 불러와도 Dot Tunes 로는 쓸 수 있게: Dot Tunes 는 키를 SDK 값(이름 그대로의 문자열)으로 넘긴다
-          KeyCodes = Object.fromEntries(['PanningLeft', 'PanningRight', 'PanningAll', 'KeyFunction1', 'KeyFunction2', 'KeyFunction3', 'KeyFunction4', 'LPF1','LPF2'].map((k) => [k, k]));
-          DataCodes = { Connected: 'Connected', Disconnected: 'Disconnected' };
-        }
-        useDotTunes();
-        return !!m;
-      } catch (e) { return false; }
+    get connected(){return connected;},
+    get isDotTunes(){return !!sdk?.isDotTunes;},
+    devices(){return sdk?.isDotTunes?sdk.devices:[];},
+    init(){
+      if(initTask)return initTask;
+      initializing=true;initTask=(async()=>{if(await useDotTunes())return true;return loadDirect();})().finally(()=>{initializing=false;});return initTask;
     },
-
-    /** «닷패드 연결» 단추. 화면에 띄우고 읽어 줄 문구를 돌려준다(없으면 ''). */
-    async connect() {
-      if (sdk && sdk.isDotTunes) {
-        if (connected) return 'Dot Tunes로 닷패드가 연결되어 있어요.';
-        const state = await sdk.refreshDevices();
-        if (state === 'ok') return 'Dot Tunes로 닷패드가 연결되어 있어요.';
-        if (state !== 'gone') return '닷패드를 기다리는 중이에요. Dot Tunes에서 닷패드를 연결해 주세요.';
-        if (offDevices) { offDevices(); offDevices = null; }
-        sdk.close(); sdk = directSdk; onState('off'); onDevices([]); // Dot Tunes 가 꺼졌으면 직접 연결로 돌아간다
+    async connect(){
+      if(initializing)return '닷패드 연결을 준비 중이에요. 잠시 후 다시 눌러 주세요.';
+      if(connecting)return '이미 닷패드 연결을 시도하고 있어요.';
+      if(sdk?.isDotTunes){
+        if(connected)return 'Dot Tunes로 닷패드가 연결되어 있어요.';
+        const state=await sdk.refreshDevices();
+        if(state==='ok')return 'Dot Tunes로 닷패드가 연결되어 있어요.';
+        if(state!=='gone')return '닷패드를 기다리는 중이에요. Dot Tunes에서 닷패드를 연결해 주세요.';
+        if(offDevices){offDevices();offDevices=null;}
+        sdk.close();sdk=null;connected=false;onState('off');onDevices([]);
+        if(!directSdk){const ok=await loadDirect();return ok?'블루투스 연결 준비가 끝났어요. 연결 버튼을 한 번 더 눌러 주세요.':'닷패드 연결 프로그램(SDK)을 불러오지 못했어요.';}
+        sdk=directSdk;KeyCodes=directKeyCodes;attach(directSdk,DataCodes);
       }
-      if (await useDotTunes()) return '';
-      if (!navigator.bluetooth) return '이 브라우저는 블루투스를 지원하지 않아요. 크롬이나 엣지에서 열어 주세요.';
-      if (!directSdk) return '닷패드 연결 프로그램(SDK)을 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.';
-      try {
-        let dev = null;
-        try {
-          dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'DotPad' }, { namePrefix: 'KM2-' }, { namePrefix: 'KM3-' }, { namePrefix: 'DPK' }, { namePrefix: 'DMI' }], optionalServices: [scanner.DOTPAD_SERVICE] });
-        } catch (e) {
-          if (e.name === 'NotFoundError') dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [scanner.DOTPAD_SERVICE] });
-          else throw e;
-        }
-        if (dev) { await directSdk.connectBleDevice(dev); return '닷패드에 연결 중…'; }
-      } catch (e) {
-        if (e.name === 'SecurityError') return '한 번 더 눌러 주세요.';
-        if (e.name !== 'NotFoundError') return '닷패드 연결 실패: ' + (e.message || e.name);
-      }
+      if(directHasDevices())return '닷패드가 이미 연결되어 있어요.';
+      if(await useDotTunes())return '';
+      if(!navigator.bluetooth)return '이 브라우저는 블루투스를 지원하지 않아요. 크롬이나 엣지에서 열어 주세요.';
+      if(!directSdk)return '닷패드 연결 프로그램(SDK)을 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.';
+      if(connecting)return '이미 닷패드 연결을 시도하고 있어요.';
+      connecting=true;
+      try{
+        const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'DotPad'},{namePrefix:'KM2-'},{namePrefix:'KM3-'},{namePrefix:'DPK'},{namePrefix:'DMI'}],optionalServices:[scanner.DOTPAD_SERVICE]});
+        if(dev){await directSdk.connectBleDevice(dev);return '닷패드에 연결 중…';}
+      }catch(e){
+        if(e.name==='SecurityError')return '한 번 더 눌러 주세요.';
+        if(e.name==='NotFoundError')return '닷패드 선택을 취소했어요. 연결 버튼으로 다시 시도할 수 있어요.';
+        return '닷패드 연결 실패: '+(e.message||e.name);
+      }finally{connecting=false;}
       return '';
     },
-
-    /** 연결된 닷패드 전부에 같은 화면 (혼자 하기) */
-    showAll(hex, textHex) {
-      if (!connected || !sdk) return;
-      try { sdk.displayGraphicData(hex); sdk.displayTextData(textHex); } catch (e) {}
+    showAll(hex,textHex){
+      if(!connected||!sdk||!isActive())return;
+      if(sdk.isDotTunes){for(const d of sdk.devices)sendDevice(d,hex,textHex);}
+      else try{sdk.displayGraphicData(hex);sdk.displayTextData(textHex);}catch(e){}
     },
-    /** 한 닷패드에만 (2인). 빠진 닷패드에는 보내지 않는다 — 다시 붙으면 Dot Tunes 쪽이 마지막 화면을 다시 낸다. */
-    showTo(address, hex, textHex) {
-      if (!sdk || !sdk.isDotTunes || !sdk.devices.some((d) => d.address === address)) return;
-      try { sdk.sendTo(address, hex, textHex); } catch (e) {}
+    showTo(address,hex,textHex){
+      if(!sdk?.isDotTunes||!isActive())return;
+      sendDevice(sdk.devices.find(d=>d.address===address),hex,textHex);
     },
   };
 }
@@ -1813,6 +1912,8 @@ if (new URLSearchParams(location.search).get('embed') === '1') document.body.cla
 let screen = 'menu', items = [], idx = 0, studyLesson = null, actionItems = [], actionIdx = 0, actionOwner = null;            // 메뉴 화면: 지금 보이는 목록과 커서
 let session = null, game = null, tutorial=null, specialTutorial=null, pendingGame=null;                     // 게임 화면: 지금 판과 그 판의 설정
 let soundOn = true, audio = null, prevBoard = null, resultDone = false, quitArmed = 0;
+const pageActive=()=>document.visibilityState!=='hidden';
+let deviceSignature='';
 let assigned = [];                                   // 실제 닷패드를 배정했을 때 [{ no, address, label }]
 let tagUntil = 0, notice = {};
 let setup = { count: 4, limit: 30, names: [] };      // 대회 준비
@@ -1822,8 +1923,10 @@ const store = {
   get(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } },
   set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } },
 };
-const cleared = new Set(store.get('dotchess-cleared', []));
-tournament = store.get('dotchess-tournament', null);
+const savedCleared=store.get('dotchess-cleared',[]);
+const cleared=new Set(Array.isArray(savedCleared)?savedCleared:[]);
+tournament=store.get('dotchess-tournament',null);
+if(tournament&&(!Array.isArray(tournament.names)||!Array.isArray(tournament.games)||!tournament.names.every(n=>typeof n==='string')||!tournament.games.every(g=>g&&tournament.names.includes(g.white)&&tournament.names.includes(g.black)&&[null,'w','b','d'].includes(g.result))))tournament=null;
 const SAVE_KEY='dotchess-saves-v1';
 const saveSlot=cfg=>cfg.tgame!==undefined?'tournament':cfg.kind==='lesson'?'lesson:'+cfg.lesson:cfg.kind;
 function readSaves(){
@@ -1842,8 +1945,10 @@ function savedFor(cfg){
 function allSaves(){
   return Object.values(readSaves()).filter(r=>r?.cfg&&savedFor(r.cfg)).sort((a,b)=>b.savedAt-a.savedAt);
 }
-function removeSave(cfg){
-  const all=readSaves();delete all[saveSlot(cfg)];return store.set(SAVE_KEY,all);
+function removeSave(cfg,strict=false){
+  const all=readSaves(),slot=saveSlot(cfg);
+  if(strict&&all[slot]&&all[slot].snap!==lastSavedSnap)return false;
+  delete all[slot];return store.set(SAVE_KEY,all);
 }
 function saveTitle(cfg){
   return cfg.tgame!==undefined?'대회 '+(cfg.tgame+1)+'경기':cfg.kind==='cpu'?'컴퓨터 · '+LEVELS[cfg.level||1]:cfg.kind==='lesson'?(lessonById(cfg.lesson)?.title||'말')+' 배우기':'둘이 한 판';
@@ -1852,8 +1957,9 @@ let lastSavedSnap=null;
 function saveCurrent(){
   if(!session||!game||session.status().over)return true;
   const snap=session.snapshot();
-  if(lastSavedSnap===snap)return true;
   const all=readSaves(),slot=saveSlot(game);
+  if(lastSavedSnap!==null&&all[slot]?.snap!==lastSavedSnap)return false; // another tab saved/removed it
+  if(lastSavedSnap===snap)return true;
   all[slot]={v:1,cfg:{...game},snap,savedAt:Date.now(),moves:session.history.length,turn:session.state.turn};
   const ok=store.set(SAVE_KEY,all);
   if(ok)lastSavedSnap=snap;
@@ -1861,10 +1967,11 @@ function saveCurrent(){
 }
 function resumeSaved(r){
   try{
+    const fresh=savedFor(r.cfg);if(!fresh)throw new Error('저장 판 없음');r=fresh;
     const restored=Session.restore(r.snap);
     if(restored.status().over||restored.kind!==r.cfg.kind||restored.lesson?.id!==(r.cfg.kind==='lesson'?r.cfg.lesson:undefined))throw new Error('저장 국면 불일치');
     startGame(r.cfg,r.snap);
-  }catch(e){speak('저장된 판을 읽을 수 없어요. 새 판을 시작해 주세요.');}
+  }catch(e){const msg='저장된 판을 읽을 수 없어요. 새 판을 시작해 주세요.';$('menuTitle').textContent=msg;speak(msg);}
 }
 function requestGame(cfg){
   const saved=savedFor(cfg);
@@ -1874,11 +1981,11 @@ function requestGame(cfg){
 
 
 // ---------- 소리 (음성은 공용 TW_TTS 만 쓴다) ----------
-function speak(t) { if (soundOn && t && window.TW_TTS) window.TW_TTS.speak(t); }
+function speak(t) { if (pageActive() && soundOn && t && window.TW_TTS) window.TW_TTS.speak(t); }
 const TUNES = { tick: [[660, 0.04]], move: [[523, 0.08]], capture: [[523, 0.07], [784, 0.12]], check: [[880, 0.09], [660, 0.14]],
   win: [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.28]], lose: [[392, 0.14], [330, 0.24]], draw: [[523, 0.12], [523, 0.2]] };
 function playSound(name) {
-  if (!soundOn || !audio || !TUNES[name]) return;
+  if (!pageActive() || !soundOn || !audio || !TUNES[name]) return;
   let t = audio.currentTime;
   for (const [freq, dur] of TUNES[name]) {
     const osc = audio.createOscillator(), gain = audio.createGain();
@@ -1906,15 +2013,21 @@ function castleDot(x, y) {
   return tower(12, 21, 20) || tower(54, 63, 20) || tower(27, 48, 13) || tower(21, 54, 28) || roof(16.5, 20, 6) || roof(58.5, 20, 6) || roof(37.5, 13, 7);
 }
 const skyStars = Array.from({ length: 46 }, (_, i) => ({ x: (i * 37 + 11) % SCENE_W, y: (i * 17 + 3) % 22, p: (i * 1.7) % 6.28 }));
-let raf = 0;
+let raf = 0, lastCastleDraw=-1000;
 function drawCastle(t = 0) {
+  if(t && (t-lastCastleDraw<80 || !pageActive())){if(screen==='menu'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)raf=requestAnimationFrame(drawCastle);return;}
+  lastCastleDraw=t;
   const cv = $('castle'), g = cv.getContext('2d'), s = cv.width / SCENE_W;
   g.clearRect(0, 0, cv.width, cv.height);
   const dot = (x, y, r, color, glow = 0) => { g.shadowBlur = glow; g.shadowColor = color; g.fillStyle = color; g.beginPath(); g.arc((x + 0.5) * s, (y + 0.5) * s, r * s, 0, 7); g.fill(); };
+  const moonX=56,moonY=8;
+  for(let y=2;y<15;y++)for(let x=49;x<64;x++){
+    if((x-moonX)**2+(y-moonY)**2<36 && (x-moonX-3)**2+(y-moonY+2)**2>27)dot(x,y,.31,'#D4B478');
+  }
   for (const st of skyStars) if (!castleDot(st.x, st.y)) { g.globalAlpha = 0.35 + 0.5 * Math.abs(Math.sin(t / 900 + st.p)); dot(st.x, st.y, 0.16, '#F3F0E8'); }
   g.globalAlpha = 1;
   for (let y = 0; y < SCENE_H; y++) for (let x = 0; x < SCENE_W; x++) {
-    if (y >= 40) { if ((x + y) % 2 === 0) dot(x, y, 0.2, '#202A49'); } else if (castleDot(x, y)) dot(x, y, 0.36, '#3A466F');
+    if (y >= 40) { if ((x + y) % 2 === 0) dot(x, y, 0.2, '#202A49'); } else if (castleDot(x, y)) dot(x, y, 0.36, (x+y)%7===0?'#6D779B':x<38?'#48577D':'#303B60');
   }
   WINDOWS.forEach(([wx, wy, w, h], i) => {
     const lit = cleared.has(LIT_KEYS[i]);
@@ -1937,7 +2050,7 @@ function buildItems() {
     { glyph: GLYPHS.lamp, en:'TUTORIAL', title:'기본 연습',desc:'처음이라면 체스판과 닷패드 조작부터 익혀요.',act:()=>{tutorial=new Tutorial();open('tutorial');} },
     { glyph: GLYPHS.p, en: 'LEARN', title: '말 배우기', desc: '말 여섯 가지를 하나씩 배워요.', act: () => open('lessons') },
     { glyph: GLYPHS.k, en: 'PLAY', title: '컴퓨터와 한 판', desc: '혼자서 컴퓨터와 둬요.', act: () => open('cpu') },
-    { glyph: GLYPHS.two, en: 'DUEL', title: '둘이 한 판', desc: '닷패드 2대로 친구와 둬요.', act: () => requestGame({ kind: 'pvp', names: ['1P', '2P'] }) },
+    { glyph: GLYPHS.two, en: 'DUEL', title: '둘이 한 판', desc: '닷패드·모나크를 연결하고 친구와 둬요.', act: () => requestGame({ kind: 'pvp', names: ['1P', '2P'] }) },
     { glyph: GLYPHS.cup, en: 'TOURNAMENT', title: '대회', desc: tournament ? '하던 대회를 이어서 해요.' : '여럿이 서로 한 번씩 겨뤄요.', act: () => open(tournament ? 'tboard' : 'tsetup') },
     { glyph: GLYPHS.lamp, en:'RULES', title:'특수 규칙 배우기',desc:'캐슬링, 앙파상, 승급, 체크와 무승부를 직접 연습해요.',act:()=>open('special') },
     ...(allSaves().length?[{glyph:GLYPHS.r,en:'CONTINUE',title:'저장된 대국 이어하기',desc:'이 브라우저에 저장된 판을 이어서 둬요.',act:()=>open('resume')}]:[]),
@@ -2007,7 +2120,7 @@ function open(next, quiet) {
   $('pinToggle').hidden=false;
   $('menuBtn').hidden = next === 'menu';
   $('pinwrap').classList.remove('show'); $('pinToggle').setAttribute('aria-pressed','false');
-  $('titleArt').hidden = next !== 'menu';
+  $('titleArt').hidden = next !== 'menu';syncModal();
   cancelAnimationFrame(raf);
   if (next === 'menu') drawCastle(0);
   if (next === 'lessons') { const firstDark = LESSONS.findIndex((l) => !cleared.has(l.id)); idx = firstDark < 0 ? 0 : firstDark; }
@@ -2016,14 +2129,16 @@ function open(next, quiet) {
 }
 
 function refresh(say) {
+  const hadFocus=!!document.activeElement?.closest?.('#list [data-i]');
   items = buildItems();
   idx = Math.min(idx, items.length - 1);
-  $('menuTitle').textContent = `${TITLES[screen]} · 방향키로 고르고 Enter`;
-  $('list').innerHTML = items.map((it, i) => `<li><button type="button" class="node ${it.lit ? 'lit' : ''} ${i === idx ? 'cursor' : ''}" data-i="${i}" aria-label="${esc(itemLabel(it))}">
+  $('menuTitle').textContent = `${TITLES[screen]} · ${idx+1}/${items.length} · ${items[idx].title}`;
+  $('list').innerHTML = items.map((it, i) => `<li><button type="button" class="node ${it.lit ? 'lit' : ''} ${i === idx ? 'cursor' : ''}" data-i="${i}" aria-current="${i===idx?'true':'false'}" aria-label="${esc(itemLabel(it))}">
       <span class="lantern">${glyphSvg(it.glyph)}</span>
       <span class="card"><small>${esc(it.en)}</small><b class="${screen === 'tboard' ? 'plain' : ''}">${esc(it.title)}</b><span>${esc(it.desc)}</span></span></button></li>`).join('');
   const el = $('list').children[idx];
-  if (el && screen !== 'menu') el.scrollIntoView({ block: 'nearest' });
+  if(el&&(say||screen!=='menu'))el.scrollIntoView({block:'nearest'});
+  if(hadFocus&&el)el.querySelector?.('button')?.focus({preventScroll:true});
   renderSetup(); renderStandings();
   buildPins();
   const study = screen==='shape'||screen==='pattern'||screen==='tutorial'||screen==='specialPractice';
@@ -2082,8 +2197,8 @@ function startGame(cfg, snap) {
     if(!assigned.length && devs.length>=2) { openAssign(cfg,snap); return; }
   }
   actionOwner=null; $('actions').hidden=true; tagUntil=0;
-  lastSavedSnap=null; game = cfg; screen = 'play'; prevBoard = null; notice = {}; resultDone = false; quitArmed = 0;
-  $('scene-menu').hidden = true; $('scene-play').hidden = false; $('result').hidden = true;
+  lastSavedSnap=snap||null; game = cfg; screen = 'play'; prevBoard = null; notice = {}; resultDone = false; quitArmed = 0;
+  $('scene-menu').hidden = true; $('scene-play').hidden = false; $('result').hidden = true;syncModal();
   cancelAnimationFrame(raf);
   for (const id of ['help', 'read', 'pinToggle', 'menuBtn']) $(id).hidden = false;
   $('undo').hidden = cfg.allowUndo === false;
@@ -2099,7 +2214,7 @@ function startGame(cfg, snap) {
     tagUntil = Date.now() + 2200;
     renderBoard(); renderHud(); pushPads();
     setStatus(`흰 말 ${topic(cfg.names[0])} 1P 닷패드, 검은 말 ${topic(cfg.names[1])} 2P 닷패드. 점자 줄에서 확인하세요.`);
-    setTimeout(() => { tagUntil = 0; if (session && game === cfg) announce(); }, 2300);
+    const started=session;setTimeout(() => { if (session===started&&game===cfg){tagUntil=0;announce();} }, 2300);
   } else {
     if (cfg.kind === 'pvp' && !assigned.length) speak(pads.connected?'닷패드 한 대를 번갈아 사용해요. 차례마다 판 방향이 바뀌어요.':'닷패드 2대가 없어서 화면의 핀 미리보기 두 개로 해요.');
     announce();
@@ -2107,8 +2222,8 @@ function startGame(cfg, snap) {
 }
 
 function onOutput(out) {
-  if (!session.status().over) saveCurrent();
-  if (out.say) setStatus(out.say);
+  const saveOK=session.status().over||saveCurrent();
+  if (out.say) setStatus(out.say+(saveOK?'':' 저장하지 못했어요. 다른 탭이나 저장 공간을 확인해 주세요.'));
   if (out.sound) { playSound(out.sound); notice = {}; }
   if (out.notice) { notice[out.notice] = Date.now() + 1800; setTimeout(pushPads, 1850); }
   renderBoard(); renderHud(); pushPads();
@@ -2185,11 +2300,11 @@ function menuFrame() {
   const label=screen==='lessons'?PIECE_EN[LESSONS[idx].piece]:screen==='shape'||screen==='pattern'?PIECE_EN[l.piece]+(screen==='shape'?' shape':' moves'):
     screen==='tsetup'?(idx===0?'players '+setup.count:idx===1?'moves '+(setup.limit||'none'):'start'):it.en;
   const frame=screen==='pattern'?renderLessonPattern(l.piece):renderGlyphFrame(it.glyph);
-  return {hex:toDtmsHex(frame),textHex:toHex(latin((idx+1)+' '+label)),line:TITLES[screen]+' · '+it.title};
+  return {hex:toDtmsHex(frame),textHex:toHex(latin((idx+1)+' '+label)),line:TITLES[screen]+' · '+it.title,code:(idx+1)+' '+label.toLowerCase()};
 }
 function actionFrame() {
   const it=actionItems[actionIdx];
-  return {hex:toDtmsHex(renderGlyphFrame(GLYPHS.lamp)),textHex:toHex(latin((actionIdx+1)+' '+it.en)),line:'게임 메뉴 · '+it.title};
+  return {hex:toDtmsHex(renderGlyphFrame(GLYPHS.lamp)),textHex:toHex(latin((actionIdx+1)+' '+it.en)),line:'게임 메뉴 · '+it.title,code:(actionIdx+1)+' '+it.en};
 }
 function pushPads() {
   if (!$('assign').hidden) {showAssignment();return;}
@@ -2208,7 +2323,7 @@ function buildPins() {
   const keys = [['LEFT','◀','','왼쪽'],['SELECT','F1','main','선택'],['RIGHT','▶','','오른쪽'],['BACK','F2','','취소 또는 메뉴'],['UP','F3 ↑','','위'],['DOWN','F4 ↓','','아래'],['STATUS','현황','','현황'],['GAME_MENU','메뉴','','게임 메뉴'],['BOARD','판 읽기','','판 전체 듣기'],...((session||screen==='tutorial'||screen==='specialPractice')?[['ZOOM','확대/전체','','확대판과 전체판 전환']]:[])];
   $('pinwrap').innerHTML = seats.map(({ no }) => `<div class="pinpad" data-no="${no}">
       <canvas id="pin${no}" width="${PAD_W * 6}" height="${PAD_H * 6}" aria-hidden="true"></canvas>
-      <div class="line" id="pinLine${no}"></div>
+      <div class="line" id="pinLine${no}"></div><div class="braille-code" id="pinCode${no}" aria-label="20셀 점자 줄의 원문"></div>
       <div class="padkeys">${keys.map(([cmd,label,cls,name])=>`<button type="button" class="${cls}" data-seat="P${no}" data-cmd="${cmd}" aria-label="${two ? no+'P ' : ''}닷패드 ${name} 키">${label}</button>`).join('')}</div>
       <div class="cap">${two?no+'P ':''}핀 출력 (60×40)</div></div>`).join('');
 }
@@ -2222,7 +2337,7 @@ function drawFrame(cv,hex) {
 }
 function drawPin(no,r) {
   const cv=$('pin'+no);if(!cv||!$('pinwrap').classList.contains('show')) return;
-  drawFrame(cv,r.hex);$('pinLine'+no).textContent=r.line||' ';
+  drawFrame(cv,r.hex);$('pinLine'+no).textContent=r.line||' ';$('pinCode'+no).textContent=r.code?'20셀: '+r.code:'';
 }
 function showPins(on) {
   $('pinwrap').classList.toggle('show', on);
@@ -2233,7 +2348,7 @@ function showPins(on) {
 // 판이 끝났을 때: 기록하고 결과 창을 띄운다
 function finish(st) {
   resultDone = true;
-  removeSave(game);
+  removeSave(game,true);
   const won = session.won(st);
   if (game.kind === 'lesson' && won) cleared.add(game.lesson);
   if (game.kind === 'cpu' && won) cleared.add('cpu');
@@ -2252,7 +2367,7 @@ function finish(st) {
   $('resultTitle').classList.toggle('plain', game.kind === 'pvp');
   $('resultAgain').hidden = game.tgame !== undefined;
   $('resultNext').textContent = game.tgame !== undefined ? '대진표로' : game.kind === 'lesson' && won ? '다음' : game.kind === 'pvp' ? '색 바꿔 한 판 더' : '한 판 더';
-  $('result').hidden = false;
+  $('result').hidden = false;syncModal();
   $('resultNext').focus();
 }
 // 판이 끝난 뒤 F1·Enter
@@ -2281,7 +2396,7 @@ function leaveGame() {
 const previous = cmd => ['LEFT','UP','PREV'].includes(cmd);
 const next = cmd => ['RIGHT','DOWN','NEXT'].includes(cmd);
 const select = cmd => cmd==='SELECT'||cmd==='MAIN';
-function closeActions() { actionOwner=null; $('actions').hidden=true; pushPads(); }
+function closeActions() { actionOwner=null; $('actions').hidden=true;syncModal();pushPads(); }
 function showActions(id) {
   actionOwner=id; actionIdx=0;
   actionItems=[
@@ -2292,12 +2407,16 @@ function showActions(id) {
     {en:'help',title:'게임 방법',act:()=>{closeActions();session.handle(id,'HELP');}},
     ...(session.allowUndo?[{en:'undo',title:'무르기',act:()=>{closeActions();session.handle(id,'UNDO');}}]:[]),
     ...(game.tgame===undefined?[{en:'restart',title:'다시 하기',act:()=>{closeActions();startGame(game);}}]:[]),
+    ...(game.kind==='pvp'&&pads.devices().length>=2?[{en:'assign',title:'촉각 기기 다시 배정',act:()=>{closeActions();openAssign(game,null,true);}}]:[]),
+    ...(session.paused&&pads.devices().length>=1?[{en:'share',title:'한 대로 이어하기',act:()=>{closeActions();assigned=[];session.paused=false;setStatus('한 대로 번갈아 이어서 해요.');showPins(true);pushPads();}}]:[]),
     {en:'save exit',title:'저장하고 메뉴로',act:()=>{closeActions();leaveGame();}},
   ];
-  $('actions').hidden=false; refreshActions();
+  $('actions').hidden=false; refreshActions();syncModal();$('actionList').querySelector?.('button')?.focus();
 }
 function refreshActions() {
+  const hadFocus=!!document.activeElement?.closest?.('#actionList');
   $('actionList').innerHTML=actionItems.map((it,i)=>`<button class="btn ${i===actionIdx?'btn-primary':''}" type="button" data-action="${i}" aria-current="${i===actionIdx?'true':'false'}">${it.title}</button>`).join('');
+  if(hadFocus)$('actionList').querySelector?.('[data-action='+actionIdx+']')?.focus();
   setStatus('게임 메뉴. '+(actionIdx+1)+'번 '+actionItems[actionIdx].title+'. F1 선택, F2 계속하기.');
   pushPads();
 }
@@ -2345,12 +2464,13 @@ function command(cmd, seatId) {
     return;
   }
   const seat=session.seat(id);
-  if((cmd==='GAME_MENU'||(cmd==='BACK'&&seat?.phase==='pick')) && seat===session.currentMover()) {showActions(id);return;}
+  if((cmd==='GAME_MENU'||(cmd==='BACK'&&seat?.phase==='pick')) && (seat===session.currentMover()||session.paused)) {showActions(id);return;}
   if(cmd==='NEW') { if(game.tgame!==undefined) speak('대회 경기는 다시 시작할 수 없어요.'); else startGame(game); return; }
   session.handle(id,cmd==='MAIN'?'SELECT':cmd);
 }
 
 const pads = createPads({
+  isActive:pageActive,
   onCommand(cmd, address) {
     document.body.classList.add('kbd');
     if (!$('assign').hidden) {command(cmd);return;}
@@ -2368,28 +2488,43 @@ const pads = createPads({
     if (state === 'ready') pushPads();
   },
   onDevices(devs) {
-    if (!assigned.length || !session || session.seats.length !== 2) return;
-    const allIn = assigned.every((a) => devs.some((d) => d.address === a.address));
-    if (!allIn && !session.paused) {
-      session.paused = true;
-      const gone = assigned.filter((a) => !devs.some((d) => d.address === a.address)).map((a) => a.no + 'P').join(', ');
-      setStatus(`잠깐 멈췄어요. ${gone} 닷패드를 기다리는 중이에요.`); pushPads();
-    } else if (allIn && session.paused) {
-      session.paused = false;
-      setStatus('닷패드가 다시 연결됐어요. 이어서 해요.'); pushPads();
+    const signature=devs.map(d=>d.address+':'+d.model).sort().join('|');
+    if(signature===deviceSignature)return;deviceSignature=signature;
+    if(!$('assign').hidden){
+      if(devs.length<2){closeAssign();speak('기기가 빠졌어요. 두 대를 다시 연결해 주세요.');}
+      else updateAssignOptions(devs,$('asP1').value,$('asP2').value);
     }
+    if (assigned.length && session && session.seats.length===2 && !session.status().over) {
+      const allIn=assigned.every(a=>devs.some(d=>d.address===a.address));
+      if(!allIn&&!session.paused){
+        session.paused=true;
+        const gone=assigned.filter(a=>!devs.some(d=>d.address===a.address)).map(a=>a.no+'P').join(', ');
+        if(actionOwner)closeActions();
+        setStatus('잠깐 멈췄어요. '+gone+' 기기를 기다리는 중이에요. F2로 게임 메뉴.');
+      }else if(allIn&&session.paused){
+        session.paused=false;
+        if(actionOwner)closeActions();
+        setStatus('기기가 다시 연결됐어요. 이어서 해요.');
+      }
+    }
+    pushPads();
   },
 });
 
 // ---------- 닷패드 배정 창 (틱택토·배틀십과 같은 흐름) ----------
-const devLabel = (d) => d.alias || d.name || d.address;
-let assignBack = null, assignThen = null, assignSnap=null;
-function openAssign(cfg,snap) {
-  const devs = pads.devices();
-  const opts = devs.map((d) => `<option value="${String(d.address).replace(/"/g, '')}">${devLabel(d).replace(/[<&]/g, '')}</option>`).join('');
-  $('asP1').innerHTML = opts; $('asP2').innerHTML = opts;
-  $('asP1').value = devs[0].address; $('asP2').value = devs[1].address; $('asErr').textContent = '';
-  assignBack = document.activeElement; assignThen = cfg; assignSnap=snap; $('assign').hidden = false;
+const devLabel = d => (d.alias||d.name||d.address)+(d.model==='monarch'?' (모나크)':'');
+let assignBack = null, assignThen = null, assignSnap=null, assignExisting=false;
+function updateAssignOptions(devs,p1,p2){
+  const opts=devs.map(d=>'<option value="'+esc(d.address)+'">'+esc(devLabel(d))+'</option>').join('');
+  $('asP1').innerHTML=opts;$('asP2').innerHTML=opts;
+  $('asP1').value=devs.some(d=>d.address===p1)?p1:devs[0].address;
+  $('asP2').value=devs.some(d=>d.address===p2)&&p2!==$('asP1').value?p2:devs.find(d=>d.address!==$('asP1').value).address;
+}
+function openAssign(cfg,snap,existing=false) {
+  const devs=pads.devices();
+  if(devs.length<2)return;
+  updateAssignOptions(devs,assigned[0]?.address,assigned[1]?.address);$('asErr').textContent='';
+  assignBack=document.activeElement;assignThen=cfg;assignSnap=snap;assignExisting=existing;$('assign').hidden=false;syncModal();
   speak(devs.length > 2 ? `닷패드가 ${devs.length}대예요. 1P와 2P를 맡을 닷패드를 골라 주세요.` : `1P는 ${devLabel(devs[0])}, 2P는 ${devLabel(devs[1])}. 바꾸려면 1P·2P 바꾸기를 누르세요.`);
   showAssignment();
   setTimeout(() => { try { $('asStart').focus(); } catch (e) {} }, 30);
@@ -2414,23 +2549,39 @@ function assignCommand(cmd) {
   }
   showAssignment();
 }
-function closeAssign() { $('assign').hidden = true; try { if (assignBack) assignBack.focus(); } catch (e) {} }
+function closeAssign() { $('assign').hidden = true;syncModal(); try { if (assignBack) assignBack.focus(); } catch (e) {} }
 function confirmAssign() {
   const a1 = $('asP1').value, a2 = $('asP2').value;
   if (!a1 || !a2 || a1 === a2 || ![a1,a2].every(a=>pads.devices().some(d=>d.address===a))) { $('asErr').textContent = '1P와 2P에 서로 다른 닷패드를 골라 주세요.'; speak($('asErr').textContent); return; }
   const lab = (a) => { const d = pads.devices().find((x) => x.address === a); return d ? devLabel(d) : a; };
   assigned = [{ no: 1, address: a1, label: lab(a1) }, { no: 2, address: a2, label: lab(a2) }];
   closeAssign();
-  if (assignThen) startGame(assignThen,assignSnap);
+  if(assignExisting){session.paused=false;setStatus('기기 배정을 바꿨어요. 이어서 해요.');pushPads();}
+  else if (assignThen) startGame(assignThen,assignSnap);
 }
+
+function syncModal(){$('stage').inert=!$('assign').hidden||!$('actions').hidden||!$('result').hidden;}
+function trapTab(e){
+  if(e.key!=='Tab')return;
+  const dialog=['assign','actions','result'].map($).find(el=>!el.hidden);
+  if(!dialog)return;
+  const focusable=[...(dialog.querySelectorAll?.('button:not([hidden]):not([disabled]), select:not([hidden]):not([disabled])')||[])];
+  if(!focusable.length)return;
+  const i=focusable.indexOf(document.activeElement);
+  if(i<0||(!e.shiftKey&&i===focusable.length-1)||(e.shiftKey&&i===0)){e.preventDefault();focusable[e.shiftKey?focusable.length-1:0].focus();}
+}
+document.addEventListener('keydown',trapTab,true);
 
 // ---------- 입력 ----------
 $('list').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { wakeAudio(); idx = Number(b.dataset.i); items[idx].act(); } });
-$('list').addEventListener('focusin', (e) => { const b = e.target.closest('[data-i]'); if (b) idx = Number(b.dataset.i); });
+$('list').addEventListener('focusin',e=>{const b=e.target.closest('[data-i]');if(!b)return;idx=Number(b.dataset.i);
+  for(const el of $('list').querySelectorAll?.('[data-i]')||[]){el.classList.toggle('cursor',el===b);el.setAttribute('aria-current',String(el===b));}
+  $('menuTitle').textContent=`${TITLES[screen]} · ${idx+1}/${items.length} · ${items[idx].title}`;pushPads();
+});
 $('setup').addEventListener('input', (e) => { const m = /^name(\d)$/.exec(e.target.id); if (m) setup.names[Number(m[1])] = e.target.value; });
 $('primary').addEventListener('click', () => { wakeAudio(); startGame(game); });
 $('menuBtn').addEventListener('click', () => { if (screen === 'play') leaveGame(); else open(parentScreen()); });
-$('board').addEventListener('click', (e) => { const b = e.target.closest('[data-sq]'); if (b && session && Date.now() >= tagUntil) { wakeAudio(); hideIntro(); session.point(Number(b.dataset.sq)); } });
+$('board').addEventListener('click', (e) => { const b = e.target.closest('[data-sq]'); if (b && session && !actionOwner && $('assign').hidden && $('result').hidden && Date.now() >= tagUntil) { wakeAudio(); hideIntro(); session.point(Number(b.dataset.sq)); } });
 $('pinwrap').addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b) command(b.dataset.cmd, b.dataset.seat); });
 $('actionList').addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b)actionItems[Number(b.dataset.action)]?.act();});
 $('help').addEventListener('click', () => command('HELP'));
@@ -2465,11 +2616,12 @@ document.addEventListener('keydown', (e) => {
   const fkey = /^F\d$/.test(e.key);
   if (e.target.matches && e.target.matches('input') && !fkey && e.key !== 'Enter') return;       // 이름을 적는 중
   const onControl = e.target.closest && e.target.closest('select, .controls .btn, .assign .btn, .padkeys button');
-  if (onControl && !fkey) return;   // 단추에 초점이 있으면 그 단추의 기본 동작 (F1~F4 는 언제나 게임 키)
+  if (onControl && !fkey && (e.key==='Enter'||e.key===' '||e.target.closest('select'))) return;   // 단추에 초점이 있으면 그 단추의 기본 동작 (F1~F4 는 언제나 게임 키)
   document.body.classList.add('kbd');
   e.preventDefault();
   command(cmd);
 });
+document.addEventListener('visibilitychange',()=>{if(pageActive())pushPads();else window.TW_TTS?.stop();});
 document.addEventListener('pointerdown', () => document.body.classList.remove('kbd'));
 
 // ---------- 시작 (새 판이 올라와도 하던 판을 이어 감) ----------
