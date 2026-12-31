@@ -39,10 +39,20 @@ try{
  await key('ArrowRight');assert.equal((await active()).i,'1');await key('F4');assert.equal((await active()).i,'3');await key('F3');assert.equal((await active()).i,'1');await key('ArrowLeft');
  await key('F1');assert.match(await page.locator('#menuTitle').textContent(),/기본 연습/);
  assert.equal(await page.locator('#pinwrap').isVisible(),true);
+ assert.equal(await page.locator('#practiceBoard .practice-square').count(),64);
+ assert.equal(await page.locator('#pin1').isVisible(),true);
+ assert.match(await page.locator('#practicePosition').textContent(),/e4/);
+ for(const viewport of [{width:1415,height:605},{width:1106,height:605},{width:390,height:844}]){
+   await page.setViewportSize(viewport);
+   assert.ok(await page.evaluate(()=>document.getElementById('stage').scrollWidth<=innerWidth));
+   assert.equal(await page.locator('#practiceBoard').isVisible(),true);
+ }
+ await page.setViewportSize({width:1363,height:936});
  await page.locator('#pinToggle').click();assert.equal(await page.locator('#pinwrap').isVisible(),false);
  for(const k of ['F4','F4','F1','F2','F1','F3','F3','F1'])await key(k);
  assert.equal(await page.locator('#pinwrap').isVisible(),false);
  assert.match(await page.locator('#menuTitle').textContent(),/기본 연습 · 완료/);
+ assert.match(await page.locator('#practicePosition').textContent(),/e4 · 흰 폰/);
  await key('F2');await key('ArrowRight',6);assert.equal((await active()).i,'6');await key('F1');
  assert.match(await page.locator('#menuTitle').textContent(),/접근성 설정/);
  for(let i=0;i<6;i++){await key('F1');if(i<5)await key('ArrowRight');}

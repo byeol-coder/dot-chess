@@ -585,3 +585,118 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
 .promotion-options button.promo-selected,.promotion-options button:focus-visible{outline:2px solid var(--cursor);outline-offset:2px;}
 .high-contrast .promotion,.high-contrast .promotion-options button{background:#000;color:#fff;border-color:#fff;}
 .large-text .promotion :is(h2,p,button){font-size:20px;}
+
+/* Castle arena — one game world for practice and actual play.
+   All artwork is static, behind the interface; the tactile raster is unchanged. */
+.stage:has(#arenaBackdrop:not([hidden])){
+  isolation:isolate;background:radial-gradient(ellipse at 52% 20%,#283956 0%,#111b2d 43%,#080d19 83%);
+}
+#arenaBackdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 65%;opacity:.35;pointer-events:none;z-index:0;mask-image:radial-gradient(ellipse at center,#000 4%,#000c 55%,transparent 100%);}
+.stage:has(#arenaBackdrop:not([hidden])) > :is(.scene,.pinwrap,.controls){position:relative;z-index:1;}
+.stage:has(#arenaBackdrop:not([hidden])) > .controls .ctl-row{
+  padding:5px;gap:5px;background:#0c1424eF;border:1px solid #69728b;border-radius:12px;box-shadow:0 8px 22px #03071280;
+}
+.stage:has(#arenaBackdrop:not([hidden])) > .controls .btn{
+  background:#202c41;color:#eff2f8;border:1px solid #64728e;border-radius:8px;min-height:42px;padding:8px 11px;box-shadow:none;
+}
+.stage:has(#arenaBackdrop:not([hidden])) > .controls :is(.pin-toggle[aria-expanded="true"],.btn-primary){background:#4b3b23;color:#ffedba;border-color:#d7b777;}
+.stage:has(#arenaBackdrop:not([hidden])) > .controls .dpbtn[data-on="1"]{background:#174f38;color:#e4ffed;border-color:#79cca0;}
+/* Deep game-board frame with warm squares and a clearly separated dot silhouette. */
+.stage:has(#arenaBackdrop:not([hidden])) .board{
+  background:linear-gradient(120deg,#5b452c,#281f1a 65%,#6a5231);
+  border:2px solid #c5a36d;border-radius:9px;padding:8px;
+  box-shadow:0 0 0 3px #211c1a,0 0 0 4px #8d724e,0 15px 40px #02050dbb;
+}
+.stage:has(#arenaBackdrop:not([hidden])) .cell{background-color:#25364e;}
+.stage:has(#arenaBackdrop:not([hidden])) .cell.light{background-color:#56677a;}
+.stage:has(#arenaBackdrop:not([hidden])) .cell.last{background-color:#526b74;}
+.stage:has(#arenaBackdrop:not([hidden])) .cell .w{color:#fff1c9;filter:drop-shadow(0 2px 2px #131b29);}
+.stage:has(#arenaBackdrop:not([hidden])) .cell .b{color:#a9d6ff;filter:drop-shadow(0 2px 2px #101827);}
+.stage:has(#arenaBackdrop:not([hidden])) #status,.stage:has(#arenaBackdrop:not([hidden])) .hud{border-radius:8px;background:#111c2deF;box-shadow:none;}
+.stage:has(#arenaBackdrop:not([hidden])) #scene-play .hud{border-color:#947b55;}
+/* Practice: the full coordinate board is visual; the original pin-by-pin
+   preview is in the tactile drawer. It never changes the physical frame. */
+.practice-arena{display:flex;flex-direction:column;align-self:stretch;align-items:center;min-width:0;min-height:0;gap:8px;}
+.practice-board-wrap{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:5px;min-height:0;width:100%;max-width:100%;align-items:stretch;}
+.practice-board{grid-column:2;grid-row:1;width:100%;height:auto;aspect-ratio:1;min-width:0;min-height:0;}
+.practice-ranks,.practice-files{display:grid;color:#e9d6ab;font-size:14px;font-weight:700;line-height:1;align-items:center;justify-items:center;}
+.practice-ranks{grid-column:1;grid-row:1;grid-template-rows:repeat(8,1fr);padding:8px 2px;}
+.practice-files{grid-column:2;grid-row:2;grid-template-columns:repeat(8,1fr);padding:0 8px;}
+.practice-square{cursor:default;padding:14%;display:block;}
+.stage:has(#arenaBackdrop:not([hidden])) .practice-square:not(.in-region){background-color:#233044;}
+.stage:has(#arenaBackdrop:not([hidden])) .practice-square.light:not(.in-region){background-color:#485467;}
+.practice-square.in-region{box-shadow:inset 0 0 0 1px #beaa7c66;}
+.practice-square.region-top{border-top:1px solid #c2ab77;}
+.practice-square.region-bottom{border-bottom:1px solid #c2ab77;}
+.practice-square.region-left{border-left:1px solid #c2ab77;}
+.practice-square.region-right{border-right:1px solid #c2ab77;}
+.practice-square .piece-side{bottom:2px;right:2px;}
+.practice-meta{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 10px;align-self:stretch;margin-left:20px;padding:7px 9px;background:#142033f5;border:1px solid #66768e;color:#e9edf7;font-weight:650;font-size:14px;border-radius:6px;line-height:1.4;}
+#practicePosition{color:#f6e4b5;}
+.practice-progress{display:flex;gap:5px;width:100%;max-width:440px;height:5px;}
+.practice-progress span{flex:1;border-radius:2px;background:#39485f;border:1px solid #738198;}
+.practice-progress .done{background:#c8a56b;border-color:#c8a56b;}
+.practice-progress .current{background:#ffe3a3;border-color:#ffe3a3;box-shadow:0 0 8px #e3bb68a0;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]){
+  padding:12px 10px;gap:10px;justify-content:safe center;align-content:safe center;
+}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .status{font-size:15px;border-radius:7px;border:1px solid #8e7959;background:#132033;max-width:100%;box-shadow:none;padding:7px 13px;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .path{width:100%;max-width:440px;flex:0 0 auto;padding:3px;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .path::before{display:none;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node{display:block;transform:none;border-radius:8px;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .lantern,
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node small{display:none;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card{
+  display:block;background:linear-gradient(145deg,#202e43f5,#101a2af7);border:1px solid #a68e63;border-radius:8px;padding:14px;box-shadow:0 9px 24px #02071188;
+}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card b{color:#ffe4ac;font-size:clamp(18px,2.4vw,25px);margin-bottom:5px;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card span{font-size:15px;color:#e4e9f3;line-height:1.6;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node.cursor .card{box-shadow:none;}
+#scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node:focus-visible .card{outline:3px solid var(--cursor);outline-offset:3px;}
+/* Wide view: board and mission side by side, leaving the center uncluttered.
+   At short desktop widths the same elements reflow without overlaying the footer. */
+@media(min-width:900px){
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]){
+    display:grid;grid-template-columns:minmax(0,min(440px,50%)) minmax(205px,340px);
+    grid-template-rows:auto auto auto;column-gap:24px;row-gap:8px;justify-content:center;align-content:safe center;align-items:center;
+  }
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .status{grid-column:1/3;grid-row:1;justify-self:start;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .practice-arena{grid-column:1;grid-row:2/4;width:min(100%,max(210px,calc(100dvh - 220px)));justify-self:center;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .practice-progress{grid-column:2;grid-row:2;align-self:end;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .path{grid-column:2;grid-row:3;align-self:start;justify-self:center;}
+  .stage:has(> .pinwrap.show):has(#scene-menu:not([hidden]) #practiceArena:not([hidden])){grid-template-columns:clamp(200px,19vw,246px) minmax(0,850px);column-gap:18px;}
+  .stage:has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) > .pinwrap.show{align-self:center;max-height:100%;}
+  .stage:has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) .pinpad{gap:5px;}
+  .stage:has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) .pinpad .padkeys-main button{min-height:37px;}
+  .stage:has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) .pinpad .padkeys-extra button{min-height:34px;}
+  .stage:has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) .pinpad .pin-preview canvas{max-height:115px;object-fit:contain;}
+}
+@media(min-width:900px) and (max-width:1150px){
+  .stage:has(> .pinwrap.show) #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]){column-gap:13px;grid-template-columns:minmax(0,1fr) minmax(180px,38%);}
+  .stage:has(> .pinwrap.show) #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card{padding:10px;}
+}
+@media(max-width:899px){
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]){display:flex;justify-content:flex-start;gap:8px;overflow-y:auto;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .status{order:0;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .practice-progress{order:1;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .path{order:2;}
+  #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .practice-arena{order:3;align-self:center;flex:0 0 auto;width:min(100%,350px);}
+  .stage:has(> .pinwrap.show):has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) > .scene{flex:0 0 auto;}
+  .stage:has(#arenaBackdrop:not([hidden])) > .controls .ctl-row{width:100%;}
+}
+.large-text #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card span,.large-text .practice-meta{font-size:20px;}
+.large-text #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card b{font-size:26px;}
+.large-text #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .status,.large-text .practice-ranks,.large-text .practice-files{font-size:18px;}
+.large-text .stage:has(#scene-menu:not([hidden]) #practiceArena:not([hidden])) .pinpad .padkeys button{min-height:44px;}
+.high-contrast #arenaBackdrop{display:none;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])){background:#000;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) :is(.board,.practice-board){background:#fff;border:2px solid #fff;box-shadow:none;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) .cell{background:#000;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) .cell.light{background:#626262;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) .cell :is(.w,.b){color:#fff;filter:none;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) .practice-square:not(.in-region){background-color:#000;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) .practice-square.light:not(.in-region){background-color:#626262;}
+.high-contrast .stage:has(#arenaBackdrop:not([hidden])) .cell.last{background-color:#000;box-shadow:inset 0 0 0 3px #49e5ff;}
+.high-contrast .practice-square.in-region{box-shadow:inset 0 0 0 1px #fff;}
+.high-contrast .practice-meta,.high-contrast #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card,.high-contrast #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .status,.high-contrast .stage:has(#arenaBackdrop:not([hidden])) > .controls :is(.ctl-row,.btn){background:#000;color:#fff;border-color:#fff;}
+.high-contrast :is(#practicePosition,.practice-ranks,.practice-files),.high-contrast #scene-menu:is([data-screen="tutorial"],[data-screen="specialPractice"]) .node .card :is(b,span){color:#fff;}

@@ -12,6 +12,7 @@
 </head>
 <body>
 <div class="stage" id="stage">
+  <canvas id="arenaBackdrop" width="1344" height="800" aria-hidden="true" hidden></canvas>
 
   <!-- 메뉴 (첫 화면 · 말 배우기 · 컴퓨터 단계 · 대회) : 어디서나 «넘기고 F1» 하나로 움직인다 -->
   <section class="scene" id="scene-menu">
@@ -25,6 +26,15 @@
     <div class="setup" id="setup" hidden></div>
     <div class="standings-wrap" id="standingsWrap" hidden><table class="standings" id="standings"></table></div>
     <canvas id="lessonVisual" width="360" height="240" role="img" aria-label="말 모양 또는 이동 방향 촉각 미리보기" hidden></canvas>
+    <div id="practiceArena" class="practice-arena" hidden>
+      <div class="practice-board-wrap">
+        <div class="practice-ranks" aria-hidden="true"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+        <div id="practiceBoard" class="board practice-board" role="img" aria-label="연습 체스판"></div>
+        <div class="practice-files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div>
+      </div>
+      <div class="practice-meta"><span id="practicePosition"></span><span id="practiceRegion"></span></div>
+    </div>
+    <div id="practiceProgress" class="practice-progress" aria-hidden="true" hidden></div>
     <ol class="path" id="list"></ol>
   </section>
 

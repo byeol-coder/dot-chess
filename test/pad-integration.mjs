@@ -34,7 +34,14 @@ try{
  const title=()=>get('menuTitle').textContent;
  const status=()=>get('statusText').textContent;
  await key('KeyFunction1');assert.match(title(),/기본 연습/);
- for(const k of ['KeyFunction4','KeyFunction4','KeyFunction1','KeyFunction2','KeyFunction1','KeyFunction3','KeyFunction3','KeyFunction1'])await key(k);
+ assert.equal(get('practiceArena').hidden,false);assert.equal(get('lessonVisual').hidden,true);
+ assert.equal((get('practiceBoard').innerHTML.match(/data-practice-sq=/g)||[]).length,64);
+ assert.match(get('practicePosition').textContent,/e4 · 빈칸/);
+ await key('KeyFunction4');assert.match(get('practicePosition').textContent,/e3 · 빈칸/);
+ await key('KeyFunction4');assert.match(get('practicePosition').textContent,/e2 · 흰 폰/);
+ for(const k of ['KeyFunction1','KeyFunction2','KeyFunction1','KeyFunction3','KeyFunction3','KeyFunction1'])await key(k);
+ assert.match(get('practicePosition').textContent,/e4 · 흰 폰/);
+ assert.equal((get('practiceProgress').innerHTML.match(/class="done"/g)||[]).length,5);
  assert.match(get('list').innerHTML,/기본 연습 완료/);
  await key('KeyFunction1');assert.match(title(),/말 배우기/);
  await key('PanningRight');await key('KeyFunction1');assert.match(title(),/말 모양 익히기/);
