@@ -276,3 +276,96 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
 .reduce-effects *, .reduce-effects *::before,.reduce-effects *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
 .reduce-effects .intro{display:none!important;}
 @media(max-width:520px){.piece-side{font-size:9px;padding:0 1px;}.large-text .piece-side{font-size:10px;}.large-text .pinpad{width:min(220px,42vw);}.large-text .pinpad:only-child{width:min(280px,85vw);}.large-text .padkeys button{font-size:13px;}}
+
+/* Responsive tactile workspace: one primary learning canvas, separate controls.
+   Reserve real layout space for the preview instead of floating it over the board. */
+.stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .pinpad canvas{display:none;}
+.stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .pinpad .cap{display:none;}
+.stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) #lessonVisual{width:min(100%,540px);max-width:min(100%,540px);height:auto;aspect-ratio:3/2;max-height:none;}
+.stage:has(> .pinwrap.show) .pinpad .line,.stage:has(> .pinwrap.show) .braille-code{font-size:14px;}
+.stage:has(> .pinwrap.show) .padkeys button{min-height:40px;font-size:13px;}
+.stage:has(> .pinwrap.show) .pinpad .cap{font-size:12px;}
+.large-text .stage:has(> .pinwrap.show) .pinpad .line,.large-text .stage:has(> .pinwrap.show) .braille-code{font-size:16px;}
+.large-text .stage:has(> .pinwrap.show) .padkeys button{min-height:44px;font-size:16px;}
+@media(min-width:900px){
+  .stage:has(> .pinwrap.show){
+    display:grid;grid-template-columns:clamp(210px,19vw,290px) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) auto;gap:12px 22px;align-items:stretch;padding:16px 20px;
+  }
+  .stage:has(> .pinwrap.show) > .scene{grid-column:2;grid-row:1;min-width:0;}
+  .stage:has(> .pinwrap.show) > .controls{grid-column:2;grid-row:2;justify-self:center;align-self:end;max-width:100%;}
+  .stage > .pinwrap.show{
+    grid-column:1;grid-row:1 / 3;position:static;left:auto;top:auto;
+    flex-direction:column;align-items:stretch;align-self:start;justify-self:stretch;
+    width:100%;max-width:none;max-height:calc(100dvh - 32px);overflow-y:auto;gap:12px;padding:12px;order:0;
+  }
+  .stage > .pinwrap.show .pinpad{width:100%;max-width:none;}
+  .stage > .pinwrap.show .pinpad+.pinpad{padding-top:12px;border-top:1px solid #b4baca;}
+  .stage > .pinwrap.show .pinpad canvas{width:100%;height:auto;}
+  .stage:has(> .pinwrap.show) #scene-menu:has(#lessonVisual:not([hidden])){justify-content:safe center;}
+  .large-board .stage:has(> .pinwrap.show),.large-text .stage:has(> .pinwrap.show){
+    grid-template-rows:auto auto;align-content:start;overflow-y:auto;
+  }
+  .large-board .stage:has(> .pinwrap.show) .board-wrap{--side:min(calc(100vw - clamp(210px,19vw,290px) - 100px),760px);}
+  .large-text .stage:has(> .pinwrap.show) .board-wrap{--side:min(calc(100vw - clamp(210px,19vw,290px) - 100px),520px);}
+  .large-board.large-text .stage:has(> .pinwrap.show) .board-wrap{--side:min(calc(100vw - clamp(210px,19vw,290px) - 100px),760px);}
+}
+@media(max-width:899px){
+  .stage:has(> .pinwrap.show){overflow-y:auto;overflow-x:hidden;align-items:center;gap:12px;}
+  .stage:has(> .pinwrap.show) > .scene{order:0;flex:0 0 auto;min-height:auto;overflow:visible;}
+  .stage:has(> .pinwrap.show) #scene-play .board-area{container-type:normal;flex:0 0 auto;min-height:auto;}
+  .stage:has(> .pinwrap.show) #scene-play .board-wrap{--side:min(calc(100vw - 48px),520px);}
+  .large-board .stage:has(> .pinwrap.show) #scene-play .board-wrap{--side:min(calc(100vw - 48px),760px);}
+  .stage > .pinwrap.show{position:static;order:1;flex:0 0 auto;max-width:calc(100vw - 24px);width:min(100%,580px);justify-content:center;padding:10px;align-items:flex-start;flex-wrap:wrap;}
+  .stage > .pinwrap.show .pinpad{width:min(240px,43vw);max-width:100%;flex:1 1 140px;}
+  .stage > .pinwrap.show .pinpad:only-child{width:min(100%,420px);flex:0 1 420px;}
+  .stage > .pinwrap.show .pinpad canvas{width:100%;height:auto;max-height:210px;object-fit:contain;}
+  .stage:has(> .pinwrap.show) > .controls{order:2;flex:0 0 auto;}
+}
+
+/* Compact controller: six tactile controls, separate secondary actions. */
+.pinpad{display:flex;flex-direction:column;gap:8px;}
+.pinpad .line,.pinpad .braille-code,.pinpad .cap{margin-top:0;}
+.pinpad .cap{margin-top:4px;}
+.padkeys{display:flex;flex-direction:column;gap:6px;margin:0;}
+.padkeys-main,.padkeys-extra{display:grid;gap:4px;}
+.padkeys-main{grid-template-columns:repeat(3,minmax(0,1fr));}
+.padkeys-extra{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:6px;border-top:1px solid #c5cada;}
+.padkeys-extra button{background:#e6e9f3;color:#18213d;border:1px solid #c3cadf;}
+.padkeys-extra button:last-child:nth-child(odd){grid-column:span 2;}
+.stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .pin-preview{display:none;}
+@media(min-width:1180px){
+  /* Two players flank a shared board rather than stacking their displays. */
+  .stage:has(> .pinwrap.show .pinpad:nth-child(2)){
+    grid-template-columns:clamp(190px,16vw,250px) minmax(0,1fr) clamp(190px,16vw,250px);
+    gap:12px 16px;
+  }
+  .stage > .pinwrap.show:has(.pinpad:nth-child(2)){display:contents;}
+  .stage > .pinwrap.show:has(.pinpad:nth-child(2)) .pinpad{
+    align-self:start;grid-row:1 / 3;background:rgba(255,255,255,.97);border-radius:12px;padding:12px;
+    max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 8px 20px -8px #0008;
+  }
+  .stage > .pinwrap.show:has(.pinpad:nth-child(2)) .pinpad[data-no="1"]{grid-column:1;}
+  .stage > .pinwrap.show:has(.pinpad:nth-child(2)) .pinpad[data-no="2"]{grid-column:3;border:0;padding:12px;}
+}
+/* Prefer a single viewport for desktop play, even with the large-board option. */
+@media(min-width:900px) and (min-height:680px){
+  .large-board .stage:has(> .pinwrap.show),.large-text .stage:has(> .pinwrap.show){grid-template-rows:minmax(0,1fr) auto;align-content:stretch;}
+  .large-board .stage #scene-play,.large-text .stage #scene-play{flex:1 1 auto;min-height:0;}
+  .large-board #scene-play .board-area,.large-text #scene-play .board-area{flex:1 1 auto;min-height:0!important;container-type:size;}
+  .large-board .stage #scene-play .board-wrap,.large-board.large-text .stage #scene-play .board-wrap{--side:min(100cqw - 34px,100cqh - 28px,760px);}
+  .large-text:not(.large-board) .stage #scene-play .board-wrap{--side:min(100cqw - 34px,100cqh - 28px,520px);}
+}
+@media(max-width:899px){
+  .stage > .pinwrap.show .pinpad:only-child{
+    display:grid;grid-template-columns:minmax(104px,40%) minmax(0,1fr);
+    grid-template-areas:"info info" "preview keys";align-items:start;gap:8px;
+  }
+  .stage > .pinwrap.show .pinpad:only-child .pin-info{grid-area:info;}
+  .stage > .pinwrap.show .pinpad:only-child .pin-preview{grid-area:preview;}
+  .stage > .pinwrap.show .pinpad:only-child .padkeys{grid-area:keys;}
+  .stage > .pinwrap.show .pinpad:only-child .padkeys button{min-height:40px;}
+  .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) > .pinwrap.show .pinpad:only-child{grid-template-columns:1fr;grid-template-areas:"info" "keys";}
+  .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .padkeys-extra{grid-template-columns:repeat(4,minmax(0,1fr));}
+  .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .padkeys-extra button:last-child:nth-child(odd){grid-column:span 1;}
+}
