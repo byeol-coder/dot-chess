@@ -22,8 +22,8 @@ try{
  const status=()=>page.locator('#statusText').textContent();
  const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('dotchess-saves-v1')||'{}'));
  await key('F1');assert.match(await page.locator('#menuTitle').textContent(),/기본 연습/);
- for(const k of ['ArrowRight','F4','F4','F1','F2','F1','F3','F3','F1'])await key(k);
- assert.match(await page.locator('#menuTitle').textContent(),/기본 연습 완료/);
+ for(const k of ['F4','F4','F1','F2','F1','F3','F3','F1'])await key(k);
+ assert.match(await page.locator('#menuTitle').textContent(),/기본 연습 · 완료/);
  await key('F2');await key('ArrowRight',6);assert.equal((await active()).i,'6');await key('F1');
  assert.match(await page.locator('#menuTitle').textContent(),/접근성 설정/);
  for(let i=0;i<6;i++){await key('F1');if(i<5)await key('ArrowRight');}
