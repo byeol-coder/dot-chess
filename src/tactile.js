@@ -6,7 +6,7 @@
 //   전체판 커서 = 네 끝점, 선택 원점 = 왼쪽 가운데 두 점, 갈 곳 = 점 하나
 //   x 0     = 줄(랭크)마다 눈금 점 하나     x 59 = 내 차례일 때 올라오는 긴 세로줄
 // 각자 자기 말이 아래쪽에 오도록 돌려서 낸다. 점자 표기와 손끝 구별은 실제 기기 검수가 필요하다.
-import { sideOf } from './chess.js';
+import { sideOf, sqName } from './chess.js';
 
 export const PAD_W = 60;
 export const PAD_H = 40;
@@ -60,11 +60,12 @@ export const PIECE_SHAPES = {
   k: ['..##..','######','..##..','######','.####.','######'],
   star: ['..##..','#.##.#','.####.','.####.','#.##.#','..##..'],
 };
-export function zoomRegion(side, focus) {
+export function zoomRegion(side, focus, size=4) {
   const {col,row}=viewPos(side,focus<0?0:focus);
-  return {col:Math.floor(col/4)*4,row:Math.floor(row/4)*4};
+  return {col:Math.floor(col/size)*size,row:Math.floor(row/size)*size};
 }
-export function zoomRegionLabel(side, focus) {
+export function zoomRegionLabel(side, focus, view='zoom') {
+  if(view==='ultra'){const {col,row}=zoomRegion(side,focus,2);return sqName(fromViewPos(side,col,row))+'~'+sqName(fromViewPos(side,col+1,row+1))+' 구역';}
   const {col,row}=zoomRegion(side,focus);
   return (row===0?'위':'아래')+'쪽 '+(col===0?'왼쪽':'오른쪽')+' 구역';
 }
@@ -94,8 +95,33 @@ export function renderZoomFrame({board,side,focus=-1,targets=[],selected=-1,myTu
   if(myTurn)for(let y=0;y<PAD_H;y++)set(59,y);
   return frame;
 }
+export const nextView = view => view==='zoom'?'overview':view==='overview'?'ultra':'zoom';
+export const viewLabel = view => view==='overview'?'8×8 전체판':view==='ultra'?'2×2 초확대판':'4×4 확대판';
+export const viewCode = view => view==='overview'?'a':view==='ultra'?'u':'z';
+export function renderUltraFrame({board,side,focus=-1,targets=[],selected=-1,myTurn=false,collect=false}) {
+  const frame=new Uint8Array(PAD_W*PAD_H), set=(x,y)=>{frame[y*PAD_W+x]=1;};
+  const region=zoomRegion(side,focus,2), targetSet=new Set(targets);
+  for(let vr=0;vr<2;vr++)for(let vc=0;vc<2;vc++){
+    const sq=fromViewPos(side,region.col+vc,region.row+vr),x=2+vc*28,y=vr*20,p=board[sq],opponent=p&&sideOf(p)!==side;
+    if(p){
+      PIECE_SHAPES[collect&&opponent?'star':p.toLowerCase()].forEach((line,dy)=>[...line].forEach((v,dx)=>{
+        if(v==='#')for(let a=0;a<2;a++)for(let b=0;b<2;b++)set(x+8+dx*2+a,y+4+dy*2+b);
+      }));
+      if(opponent&&!collect){set(x+24,y+8);set(x+24,y+11);}
+      if(targetSet.has(sq))set(x+3,y+10);
+    }else if(targetSet.has(sq)){
+      for(let a=12;a<16;a++)for(let b=8;b<12;b++)set(x+a,y+b);
+    }
+    if(sq===selected){set(x+3,y+7);set(x+3,y+13);}
+    if(sq===focus)for(const [dx,dy,sx,sy] of [[0,0,1,1],[27,0,-1,1],[0,19,1,-1],[27,19,-1,-1]])
+      for(let d=0;d<4;d++){set(x+dx+d*sx,y+dy);set(x+dx,y+dy+d*sy);}
+  }
+  set(0,9);set(0,29);
+  if(myTurn)for(let y=0;y<PAD_H;y++)set(59,y);
+  return frame;
+}
 export function renderBoardView(opts){
-  return opts.view==='overview'?renderFrame(opts):renderZoomFrame(opts);
+  return opts.view==='overview'?renderFrame(opts):opts.view==='ultra'?renderUltraFrame(opts):renderZoomFrame(opts);
 }
 
 // DTMS: 2×4 점자 칸 단위, 칸 하나 = 1바이트, 비트 번호 = lx*4 + ly → 300바이트 = hex 600자 (host 의 encodeGrid 와 같다)
