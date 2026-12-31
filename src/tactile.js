@@ -3,7 +3,7 @@
 //   한 칸 = 가로 7핀 × 세로 5핀, 판은 x 2~57.   칸 안:  [0 빈칸][1 상대 표시][2 빈칸][3·4 점자 글자][5 빈칸][6 커서 줄]
 //   말 글자(영어 점자): 폰 p · 룩 r · 나이트 n · 비숍 b · 퀸 q · 킹 k   (세로 1~3번째 핀 줄, 위아래 한 줄씩 비움 = 점자 줄 간격)
 //   내 말   = 글자만            상대 말 = 글자 앞에 6점(⠠)            별 = 여섯 점 모두(⠿)
-//   커서    = 칸 오른쪽의 세로줄(5핀)      갈 수 있는 빈칸 = 점 하나(2점 자리)
+//   커서 = 오른쪽 위·아래ㄱ자 모서리(가운데 빈칸), 선택 원점 = 왼쪽 위·아래 두 점, 갈 곳 = 점 하나
 //   x 0     = 줄(랭크)마다 눈금 점 하나     x 59 = 내 차례일 때 올라오는 긴 세로줄
 // 각자 자기 말이 아래쪽에 오도록 돌려서 낸다. 점자 표기와 손끝 구별은 실제 기기 검수가 필요하다.
 import { sideOf } from './chess.js';
@@ -25,7 +25,7 @@ export function fromViewPos(side, col, row) {
   return side === 'w' ? row * 8 + col : (7 - row) * 8 + (7 - col);
 }
 
-export function renderFrame({ board, side, focus = -1, targets = [], myTurn = false, collect = false }) {
+export function renderFrame({ board, side, focus = -1, targets = [], selected = -1, myTurn = false, collect = false }) {
   const frame = new Uint8Array(PAD_W * PAD_H);
   const set = (x, y) => { frame[y * PAD_W + x] = 1; };
   const cell = (x, y, dots) => { for (const n of dots) set(x + (n > 3 ? 1 : 0), y + 1 + ((n - 1) % 3)); };
@@ -37,7 +37,12 @@ export function renderFrame({ board, side, focus = -1, targets = [], myTurn = fa
       if (collect && sideOf(p) === 'b') cell(x + 3, y, STAR);
       else { cell(x + 3, y, DOTS[p.toLowerCase()]); if (sideOf(p) !== side) set(x + 1, y + 3); }
     } else if (targetSet.has(sq)) set(x + 3, y + 2);
-    if (sq === focus) for (let dy = 0; dy < CELL_H; dy++) set(x + 6, y + dy);
+    // 말 점자(x+3~4, y+1~3)와 겹치지 않는 표시. 상대 6점(x+1,y+3)도 유지.
+    if (p && targetSet.has(sq)) set(x, y + 2);
+    if (sq === selected) { set(x, y); set(x, y + 4); }
+    if (sq === focus) {
+      for (const [dx, dy] of [[5,0],[6,0],[6,1],[6,3],[6,4],[5,4]]) set(x + dx, y + dy);
+    }
   }
   for (let row = 0; row < 8; row++) set(0, row * CELL_H + 2);
   if (myTurn) for (let y = 0; y < PAD_H; y++) set(59, y);
@@ -60,5 +65,38 @@ export function fromDtmsHex(hex) {
     const byte = parseInt(hex.substr(i * 2, 2), 16), cx = i % (PAD_W / 2), cy = Math.floor(i / (PAD_W / 2));
     for (let lx = 0; lx < 2; lx++) for (let ly = 0; ly < 4; ly++) if (byte & (1 << (lx * 4 + ly))) frame[(cy * 4 + ly) * PAD_W + cx * 2 + lx] = 1;
   }
+  return frame;
+}
+
+// 한 화면에 말 하나를 크게, 외곽선으로 만져 본다. 대국 점자와 별개.
+export function renderGlyphFrame(rows) {
+  const frame = new Uint8Array(PAD_W * PAD_H);
+  const scale = 4, x0 = Math.floor((PAD_W - rows[0].length * scale) / 2), y0 = Math.floor((PAD_H - rows.length * scale) / 2);
+  const solid = (x,y) => rows[y]?.[x] === '#';
+  for (let y=0; y<rows.length*scale; y++) for (let x=0; x<rows[0].length*scale; x++) {
+    const filled = (a,b) => a>=0 && b>=0 && solid(Math.floor(a/scale),Math.floor(b/scale));
+    if (filled(x,y) && (!filled(x-1,y)||!filled(x+1,y)||!filled(x,y-1)||!filled(x,y+1))) frame[(y+y0)*PAD_W+x+x0]=1;
+  }
+  return frame;
+}
+
+// 7×7 이동 연습판. 중앙 말은 6점 셀, 이동 가능한 칸은 2×2 점, 폰의 공격 칸은 세로 2점.
+export function renderLessonPattern(piece) {
+  const frame = new Uint8Array(PAD_W*PAD_H);
+  const set = (x,y) => { if(x>=0&&x<PAD_W&&y>=0&&y<PAD_H) frame[y*PAD_W+x]=1; };
+  const cx=30, cy=20;
+  const dots=DOTS[piece] || [];
+  for(const d of dots) set(cx+(d>3?1:0),cy-1+(d-1)%3);
+  for(let dy=-3;dy<=3;dy++) for(let dx=-3;dx<=3;dx++) {
+    if(!dx&&!dy) continue;
+    const ax=Math.abs(dx),ay=Math.abs(dy);
+    const target = piece==='p' ? dx===0&&(dy===-1||dy===-2) : piece==='r' ? !dx||!dy : piece==='b' ? ax===ay : piece==='n' ? ax*ay===2 : piece==='q' ? !dx||!dy||ax===ay : Math.max(ax,ay)===1;
+    const attack=piece==='p'&&ax===1&&dy===-1;
+    const x=cx+dx*7,y=cy+dy*5;
+    if(target) { set(x,y);set(x+1,y);set(x,y+1);set(x+1,y+1); }
+    if(attack) { set(x,y);set(x,y+1); }
+  }
+  // 네 모서리와 줄 위치를 안내하는 테두리 (중앙과 겹치지 않음)
+  for(let d=0;d<3;d++) for(const [x,y,sx,sy] of [[6,2,1,1],[54,2,-1,1],[6,37,1,-1],[54,37,-1,-1]]) {set(x+d*sx,y);set(x,y+d*sy);}
   return frame;
 }

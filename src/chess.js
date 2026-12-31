@@ -187,7 +187,10 @@ const collectDone = (s) => s.variant === 'collect' && !s.board.some((p) => p && 
 function insufficientMaterial(board) {
   const rest = board.filter((p) => p && p.toLowerCase() !== 'k');
   if (rest.length === 0) return true;
-  return rest.length === 1 && 'bn'.includes(rest[0].toLowerCase());
+  if (rest.length === 1 && 'bn'.includes(rest[0].toLowerCase())) return true;
+  // 킹과 같은 색 칸의 비숍만 남으면 어떤 합법 수열로도 메이트 불가.
+  const bishops = board.flatMap((p,i)=>p?.toLowerCase()==='b' ? [((i>>3)+(i&7))%2] : []);
+  return rest.length===bishops.length && bishops.every(c=>c===bishops[0]);
 }
 
 // repetitions: 지금 국면이 몇 번째 나왔는지 (세션이 세어서 넘겨 줌)

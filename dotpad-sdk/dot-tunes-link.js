@@ -151,7 +151,15 @@ export async function openDotTunes({ onKey, onDevices, onTap } = {}) {
     } catch (_) {}
   });
   // 다시 붙으면(Dot Tunes 재시작 등) 목록을 새로 받는다. 끊기면 브라우저가 알아서 다시 붙는다(retry 2000).
-  es.onopen = async () => { const r = await ask('/connect'); if (r && r.app === 'dot-tunes') setDevices(r.devices); };
+  const refreshDevices = async () => {
+    if(closed) return 'gone';
+    const r=await ask('/connect');
+    if(closed||!r||r.app!=='dot-tunes') return 'gone';
+    setDevices(r.devices); return devices.length?'ok':'waiting';
+  };
+  es.onopen = refreshDevices;
+  // 일부 연결 변경 이벤트가 누락되어도 SSE가 살아 있으면 목록을 다시 확인한다.
+  const poll=setInterval(()=>{if(!closed&&es.readyState===1) refreshDevices();},3000);
   es.onerror = () => { if (devices.length) setDevices([]); };
 
   // 화면은 통째로 보낸다: 그래픽·점자 중 한쪽만 바뀌어도 마지막 전체 화면에 덮어서 둘 다 보낸다.
@@ -215,7 +223,8 @@ export async function openDotTunes({ onKey, onDevices, onTap } = {}) {
     allUp() { if (hasMonarch()) return; const s = sizes(); send('ff'.repeat(s.g), 'ff'.repeat(s.t)); },
     allDown() { if (hasMonarch()) return; const s = sizes(); send('00'.repeat(s.g), '00'.repeat(s.t)); }, // '00' 으로 채운 전체 화면
     status: dotTunesStatus,
-    close() { closed = true; screens.clear(); try { es.close(); } catch (e) {} },
+    refreshDevices,
+    close() { closed = true; clearInterval(poll); screens.clear(); try { es.close(); } catch (e) {} },
   };
 }
 
@@ -284,6 +293,7 @@ export async function openDotTunesSdk({ DataCodes }) {
     displayAllUp() { link.allUp(); },
     displayAllDown() { link.allDown(); },
     status: link.status,
+    refreshDevices: link.refreshDevices,
     close() { link.close(); },
     disconnect() { link.close(); },
   };

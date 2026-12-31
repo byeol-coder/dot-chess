@@ -1,11 +1,13 @@
 // node test/run.mjs
 import assert from 'node:assert/strict';
 import { parseFen, perft, legalMoves, status, sqIndex, toFen, START_FEN } from '../src/chess.js';
-import { renderFrame, toDtmsHex, fromDtmsHex } from '../src/tactile.js';
+import { renderFrame, toDtmsHex, fromDtmsHex, renderLessonPattern, renderGlyphFrame } from '../src/tactile.js';
 import { Session } from '../src/session.js';
+import { Tutorial } from '../src/tutorial.js';
 import { LESSONS } from '../src/lessons.js';
-import { BR, coord, toHex } from '../src/braille.js';
+import { BR, coord, toHex, latin } from '../src/braille.js';
 import { createTournament, nextGame, record, standings } from '../src/tournament.js';
+import { padCommand } from '../src/pad.js';
 import { encodeGrid, newGrid } from '../dotpad-sdk/dot-tunes-link.js';
 
 let n = 0;
@@ -30,11 +32,12 @@ test('촉각 화면: 말이 점자 글자로 나오고, 상대 말 앞에 6점, 
   // a8 검은 룩: 같은 글자 + 앞에 6점
   assert.deepEqual([[5, 1], [5, 2], [5, 3], [6, 2]].map(([x, y]) => pin(f, x, y)), [1, 1, 1, 1]);
   assert.equal(pin(f, 3, 3), 1);
-  assert.deepEqual([35, 36, 37, 38, 39].map((y) => pin(f, 8, y)), [1, 1, 1, 1, 1]);   // 커서 = a1 오른쪽 세로줄
+  assert.deepEqual([35, 36, 37, 38, 39].map((y) => pin(f, 8, y)), [1, 1, 0, 1, 1]);
+  assert.equal(pin(f,7,35),1);assert.equal(pin(f,7,39),1); // ㄱ자 두 모서리
   assert.equal(pin(f, 59, 0) + pin(f, 59, 39), 2);     // 내 차례 줄
   assert.equal(pin(f, 0, 2), 1);                        // 줄 눈금
   // 점자 줄 간격: 말이 있는 줄 사이(세로 4·5번째 핀 줄)는 커서 줄 말고는 비어 있다
-  for (let x = 0; x < 59; x++) if (x !== 8) assert.equal(pin(f, x, 34) + pin(f, x, 39), 0, 'x=' + x);
+  for (let x = 0; x < 59; x++) if (x !== 8 && x !== 7) assert.equal(pin(f, x, 34) + pin(f, x, 39), 0, 'x=' + x);
   // 검은 쪽에서 보면 뒤집혀서 자기 말이 아래에 온다
   const fb = renderFrame({ board: s.board, side: 'b', focus: -1 });
   assert.equal(pin(fb, 3, 38), 0); assert.equal(pin(fb, 3, 3), 1);
@@ -61,9 +64,11 @@ test('점자 줄: 모든 경우가 20칸 안, hex 40자', () => {
 
 const moveTo = (sess, id, from, to) => {
   const s = sess.seat(id);
-  while (s.focus !== sqIndex(from)) sess.handle(id, 'NEXT');
+  for(let i=0;i<64&&s.focus!==sqIndex(from);i++) sess.handle(id,'NEXT');
+  assert.equal(s.focus,sqIndex(from));
   sess.handle(id, 'MAIN');
-  while (s.focus !== sqIndex(to)) sess.handle(id, 'NEXT');
+  for(let i=0;i<64&&s.focus!==sqIndex(to);i++) sess.handle(id,'NEXT');
+  assert.equal(s.focus,sqIndex(to));
   return sess.handle(id, 'MAIN');
 };
 
@@ -147,4 +152,70 @@ test('칸 누르기(화면), 승급, 저장·복구, 판 읽기, 닷패드가 �
   assert.equal(back.handle('P2', 'MAIN').seats[1].line, '2P 기다리는 중');
 });
 
+
+test('SDK 기본 6키·모나크 방향 매핑 (길게 누르기 없이 조작)',()=>{
+  for(const [key,cmd] of Object.entries({PanningLeft:'LEFT',PanningRight:'RIGHT',KeyFunction1:'SELECT',KeyFunction2:'BACK',KeyFunction3:'UP',KeyFunction4:'DOWN',PanningAll:'STATUS',LPF1:'BOARD',LPF2:'GAME_MENU'}))assert.equal(padCommand(key,null),cmd);
+  for(const [dir,cmd] of [[[-1,0],'UP'],[[1,0],'DOWN'],[[0,-1],'LEFT'],[[0,1],'RIGHT']])assert.equal(padCommand(null,dir),cmd);
+  assert.equal(padCommand(undefined,null,{}),null);
+});
+test('공간 탐색: e2 선택 후 커서 유지, e3/e4 이동 및 불법 칸 거부',()=>{
+  const sess=new Session({kind:'cpu'}), seat=sess.seat('P1');
+  for(let i=0;i<4;i++) sess.handle('P1','RIGHT');
+  assert.equal(seat.focus,sqIndex('e2'));sess.handle('P1','SELECT');
+  assert.equal(seat.focus,sqIndex('e2'));assert.equal(seat.from,sqIndex('e2'));
+  sess.handle('P1','RIGHT');assert.match(sess.handle('P1','SELECT').say,/이동할 수 없는/);assert.equal(sess.history.length,0);
+  sess.handle('P1','LEFT');sess.handle('P1','UP');sess.handle('P1','UP');
+  assert.equal(seat.focus,sqIndex('e4'));sess.handle('P1','SELECT');
+  assert.equal(sess.state.board[sqIndex('e4')],'P');assert.equal(seat.focus,sqIndex('e4'));assert.equal(sess.history.length,2);
+});
+test('공간 탐색: 상대 시점 상하좌우 반전·판끝·차례 독립',()=>{
+  const s=new Session({kind:'pvp'}),w=s.seat('P1'),b=s.seat('P2');
+  b.focus=sqIndex('h7'); w.focus=sqIndex('a2');
+  s.handle('P1','LEFT');assert.equal(w.focus,sqIndex('a2'));
+  s.handle('P2','UP');assert.equal(b.focus,sqIndex('h6'));assert.equal(w.focus,sqIndex('a2'));
+  assert.equal(s.handle('P2','SELECT').notice,'P2');assert.equal(s.history.length,0);
+  s.handle('P2','RIGHT');assert.equal(b.focus,sqIndex('g6'));
+  s.handle('P1','SELECT');s.handle('P1','UP');s.handle('P1','BACK');assert.equal(w.focus,sqIndex('a2'));assert.equal(w.phase,'pick');
+});
+test('공간 탐색: 승급 종류 F3/F4 선택',()=>{
+  const s=new Session({kind:'pvp',fen:'7k/P7/8/8/8/8/8/K7 w - - 0 1'}),seat=s.seat('P1');
+  seat.focus=sqIndex('a7');s.handle('P1','SELECT');s.handle('P1','UP');s.handle('P1','SELECT');
+  assert.equal(seat.phase,'promo');s.handle('P1','DOWN');s.handle('P1','SELECT');assert.equal(s.state.board[0],'R');
+});
+test('확대 모양·이동 지도: 6개 패턴 서로 다름, 600자 출력과 왕복 변환',()=>{
+  const pieces=['p','r','n','b','q','k'];const hexes=pieces.map(p=>toDtmsHex(renderLessonPattern(p)));
+  assert.equal(new Set(hexes).size,6);
+  for(const h of hexes){assert.equal(h.length,600);assert.equal(toDtmsHex(fromDtmsHex(h)),h);}
+  const g=renderGlyphFrame(['.#.','###','.#.']);assert.equal(g.length,2400);assert.ok(g.some(Boolean));
+});
+test('커서·선택/공격 핀은 점자 글자 영역과 분리',()=>{
+ const board=parseFen().board, q=sqIndex('a2');
+ const bare=renderFrame({board,side:'w'}), mark=renderFrame({board,side:'w',focus:q,selected:q,targets:[sqIndex('a7')]});
+ for(let y=0;y<40;y++) for(let x=0;x<60;x++){
+   if(x>=2&&x<=57&&[3,4].includes((x-2)%7)&&[1,2,3].includes(y%5))assert.equal(pin(bare,x,y),pin(mark,x,y));
+ }
+ assert.equal(pin(mark,2,30),1);assert.equal(pin(mark,2,34),1);
+});
+test('점자 메뉴 영문 이름과 숫자·좌표 20칸 이내',()=>{
+ assert.deepEqual(latin('pawn'),[15,1,58,29]);assert.equal(toHex(latin('2 knight shape')).length,40);
+ const s=new Session({kind:'pvp'});s.handle('P1','SELECT');s.handle('P1','UP');
+ for(const seat of s.seats)assert.ok(s.render(seat).cells.length<=20);
+});
+test('체스 무승부: 같은 색 비숍만 남은 판',()=>{
+ assert.equal(status(parseFen('8/8/8/8/8/5k2/6b1/KB6 w - - 0 1')).reason,'material');
+});
+
+test('초보자 기본 연습: 닷패드 6키만으로 탐색·선택·취소·재선택·이동·완료',()=>{
+ const t=new Tutorial();
+ assert.equal(t.stage,'explore');
+ for(const key of ['RIGHT','DOWN','DOWN'])t.handle(key);
+ assert.equal(t.focus,sqIndex('e2'));assert.equal(t.stage,'select');
+ t.handle('SELECT');assert.equal(t.stage,'cancel');assert.equal(t.selected,true);
+ t.handle('BACK');assert.equal(t.stage,'selectAgain');assert.equal(t.selected,false);
+ t.handle('SELECT');assert.equal(t.stage,'move');
+ t.handle('UP');t.handle('SELECT');assert.equal(t.stage,'move'); // e3는 일반 대국에서 가능하지만 이번 튜토리얼 목표는 e4
+ t.handle('UP');t.handle('SELECT');assert.equal(t.stage,'done');assert.equal(t.moved,true);
+ assert.equal(t.render().hex.length,600);assert.equal(t.render().textHex.length,40);
+ assert.equal(t.handle('SELECT'),'lessons');
+});
 console.log(`\n모두 통과: ${n}개`);
