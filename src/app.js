@@ -188,7 +188,7 @@ const BRAILLE_GUIDE='20셀 영문: my 내 차례, op 상대 차례; 좌표 e4; w
 function settingsItems(inGame=false){
   const opts=[
     ['contrast','contrast','고대비',prefs.contrast?'켜짐':'꺼짐','검은 배경과 밝은 판 경계를 사용해요.'],
-    ['largeBoard','board size','큰 체스판',prefs.largeBoard?'켜짐':'꺼짐','최대 760픽셀, 필요한 경우 스크롤해요.'],
+    ['largeBoard','board size','큰 체스판',prefs.largeBoard?'켜짐':'꺼짐','최대 760픽셀, 화면 크기에 맞추고 필요하면 스크롤해요.'],
     ['largeText','text size','큰 글씨',prefs.largeText?'켜짐':'꺼짐','안내와 버튼, 20셀 원문을 확대해요.'],
     ['reduce','motion','연출 줄이기',prefs.reduce?'켜짐':'꺼짐','애니메이션과 인트로 연출을 줄여요. 시스템 설정도 적용돼요.'],
     ['voice','voice','음성 안내',prefs.voice==='tts'?'게임 음성':'스크린리더','스크린리더 모드에서는 게임 음성을 끄고 상태를 읽도록 해요.'],
@@ -488,11 +488,11 @@ function pushPads() {
 function buildPins() {
   const seats=session?session.seats:[{no:1}],two=seats.length===2;
   const keys = [['LEFT','◀','','왼쪽'],['SELECT','F1','main','선택'],['RIGHT','▶','','오른쪽'],['BACK','F2','','취소 또는 메뉴'],['UP','F3 ↑','','위'],['DOWN','F4 ↓','','아래'],['STATUS','현황','','현황'],['GAME_MENU','메뉴','','게임 메뉴'],['BOARD','판 읽기','','판 전체 듣기'],...((session||screen==='tutorial'||screen==='specialPractice')?[['ZOOM','판 보기','','4×4, 8×8, 2×2 보기 전환']]:[])];
-  $('pinwrap').innerHTML = seats.map(({ no }) => `<div class="pinpad" data-no="${no}">
-      <canvas id="pin${no}" width="${PAD_W * 6}" height="${PAD_H * 6}" aria-hidden="true"></canvas>
-      <div class="line" id="pinLine${no}"></div><div class="braille-code" id="pinCode${no}" aria-label="20셀 점자 줄의 원문"></div>
-      <div class="padkeys">${keys.map(([cmd,label,cls,name])=>`<button type="button" class="${cls}" data-seat="P${no}" data-cmd="${cmd}" aria-label="${two ? no+'P ' : ''}닷패드 ${name} 키">${label}</button>`).join('')}</div>
-      <div class="cap">${two?no+'P ':''}핀 출력 (60×40)</div></div>`).join('');
+  const keyButton=(no,[cmd,label,cls,name])=>'<button type="button" class="'+cls+'" data-seat="P'+no+'" data-cmd="'+cmd+'" aria-label="'+(two?no+'P ':'')+'닷패드 '+name+' 키">'+label+'</button>';
+  $('pinwrap').innerHTML = seats.map(({no})=>'<div class="pinpad" data-no="'+no+'" role="group" aria-label="'+(two?no+'P ':'')+'닷패드 조작 패널">'+
+    '<div class="pin-preview"><canvas id="pin'+no+'" width="'+PAD_W*6+'" height="'+PAD_H*6+'" aria-hidden="true"></canvas><div class="cap">'+(two?no+'P ':'')+'핀 출력 (60×40)</div></div>'+
+    '<div class="pin-info"><div class="line" id="pinLine'+no+'"></div><div class="braille-code" id="pinCode'+no+'" aria-label="20셀 점자 줄의 원문"></div></div>'+
+    '<div class="padkeys"><div class="padkeys-main">'+keys.slice(0,6).map(k=>keyButton(no,k)).join('')+'</div><div class="padkeys-extra">'+keys.slice(6).map(k=>keyButton(no,k)).join('')+'</div></div></div>').join('');
 }
 function drawFrame(cv,hex) {
   const g=cv.getContext('2d'),frame=fromDtmsHex(hex),gap=cv.width/PAD_W;
