@@ -38,7 +38,10 @@ try{
  await key('F4');assert.equal((await active()).i,'2');await key('F3');assert.equal((await active()).i,'0');
  await key('ArrowRight');assert.equal((await active()).i,'1');await key('F4');assert.equal((await active()).i,'3');await key('F3');assert.equal((await active()).i,'1');await key('ArrowLeft');
  await key('F1');assert.match(await page.locator('#menuTitle').textContent(),/기본 연습/);
+ assert.equal(await page.locator('#pinwrap').isVisible(),true);
+ await page.locator('#pinToggle').click();assert.equal(await page.locator('#pinwrap').isVisible(),false);
  for(const k of ['F4','F4','F1','F2','F1','F3','F3','F1'])await key(k);
+ assert.equal(await page.locator('#pinwrap').isVisible(),false);
  assert.match(await page.locator('#menuTitle').textContent(),/기본 연습 · 완료/);
  await key('F2');await key('ArrowRight',6);assert.equal((await active()).i,'6');await key('F1');
  assert.match(await page.locator('#menuTitle').textContent(),/접근성 설정/);
@@ -47,6 +50,7 @@ try{
  assert.deepEqual(settings,{contrast:true,largeBoard:true,largeText:true,reduce:true,voice:'reader',braille:'korean'});
  assert.equal(await page.locator('#status').getAttribute('aria-live'),'polite');
  await key('F2');assert.equal(await page.locator('#castle').isVisible(),false);await key('ArrowRight',2);await key('F1');await key('F1');
+ assert.equal(await page.locator('#pinwrap').isVisible(),false);
  assert.equal((await active()).sq,'48');
  assert.match(await page.locator('[data-sq="48"]').getAttribute('aria-label'),/현재 커서/);
  const size=await page.locator('#board').boundingBox();assert.ok(size.width>=700);
@@ -58,10 +62,14 @@ try{
  assert.equal(await page.locator('#actionVisual').isVisible(),true);await key('ArrowRight');await key('F1');assert.match(await page.locator('#actionTitle').textContent(),/이동 방향/);
  await key('F2');await key('F2');await key('F2');assert.equal((await snapshot()).cpu.snap,old);assert.equal((await active()).sq,'48');
  // Status page and move with no speech from game in screen-reader mode.
+ await page.locator('#pinToggle').click();assert.equal(await page.locator('#pinwrap').isVisible(),true);
  const prior=await page.evaluate(()=>speechLog.length);await key('s');assert.match(await page.locator('#pinCode1').textContent(),/차례/);
  await key('ArrowRight',4);assert.equal((await active()).sq,'52');await key('F1');assert.match(await page.locator('[data-sq="52"]').getAttribute('aria-label'),/선택한 말/);
  await key('F3',2);assert.match(await page.locator('[data-sq="36"]').getAttribute('aria-label'),/이동 가능/);await key('F1');assert.match(await status(),/폰 e2에서 e4/);
  assert.equal(await page.evaluate(()=>speechLog.length),prior);
+ const current=(await snapshot()).cpu.snap;
+ await key('n');assert.match(await page.locator('#actionTitle').textContent(),/새 판/);
+ await key('F1');assert.equal((await snapshot()).cpu.snap,current);
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'/tmp/dotchess-accessible-mobile.png',fullPage:true});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.getElementById('stage').scrollWidth<=innerWidth));
  await page.setViewportSize({width:1363,height:936});

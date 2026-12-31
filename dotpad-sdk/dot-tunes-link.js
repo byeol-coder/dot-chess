@@ -146,7 +146,7 @@ export async function openDotTunes({ onKey, onDevices, onTap, isActive=()=>true 
   es.addEventListener('key', (e) => {
     try {
       const k = JSON.parse(e.data);
-      if (closed || !isActive() || !onKey || isRawKey(k.keyCode)) return;
+      if (closed || !isActive() || !onKey || isRawKey(k.keyCode) || (k.address && !devices.some(d=>d.address===k.address))) return;
       onKey(k.keyCode, k.detail || '', k);
     } catch (_) {}
   });

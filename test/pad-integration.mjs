@@ -53,6 +53,11 @@ try{
  await key('KeyFunction3');await key('KeyFunction3');await key('KeyFunction1');assert.match(status(),/폰 e2에서 e4/);
  console.log('PASS: 1대 가상 장치 키만으로 기본 연습 완료 → 룩 외형/이동판 → 룩 별 잡기 → F2 메뉴 → CPU e2~e4');
  const savedCPU=saves().cpu;assert.ok(savedCPU);assert.equal(savedCPU.moves,2);
+ assert.equal(get('pinwrap').classList.contains('show'),false);
+ await key('KeyFunction2');for(let i=0;i<6;i++)await key('PanningRight');await key('KeyFunction1');
+ assert.match(get('actionTitle').textContent,/새 판을 시작/);assert.equal(saves().cpu.snap,savedCPU.snap);
+ await key('KeyFunction1');assert.equal(get('actions').hidden,true);assert.equal(saves().cpu.snap,savedCPU.snap);
+ console.log('PASS: 다시 하기 확인, 기본 닫힌 미리보기, 기존 저장 판 유지');
  await key('KeyFunction2');for(let i=0;i<3;i++)await key('PanningLeft');await key('KeyFunction1');assert.match(get('actionTitle').textContent,/말 모양 복습/);
  const reviewFrame=window.getDotpadFrame();await key('PanningRight');assert.notEqual(window.getDotpadFrame(),reviewFrame);
  await key('KeyFunction1');assert.match(get('actionTitle').textContent,/이동 방향/);

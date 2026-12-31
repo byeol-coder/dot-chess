@@ -1,6 +1,6 @@
 // node test/run.mjs
 import assert from 'node:assert/strict';
-import { parseFen, perft, legalMoves, status, sqIndex, toFen, START_FEN, positionKey, sqName } from '../src/chess.js';
+import { parseFen, perft, legalMoves, status, sqIndex, toFen, START_FEN, positionKey, sqName, makeMove, inCheck } from '../src/chess.js';
 import { renderFrame, toDtmsHex, fromDtmsHex, renderLessonPattern, renderGlyphFrame, renderZoomFrame, renderUltraFrame, PIECE_SHAPES, zoomRegion, fromViewPos } from '../src/tactile.js';
 import { Session } from '../src/session.js';
 import { Tutorial, SpecialTutorial, SPECIAL_LESSONS } from '../src/tutorial.js';
@@ -364,5 +364,35 @@ test('한글 20셀: 고정 용어 모든 상태 조합, 두 페이지 20셀 이�
  }
  assert.equal(count,435456);
  assert.deepEqual(korean('폰'),[...korean('포'),18]);
+});
+test('좌표 클릭: 빈칸 탐색, 불법 목표 및 범위 밖 입력이 수를 바꾸지 않음',()=>{
+ const s=new Session({kind:'pvp'}),seat=s.seat('P1');
+ s.point(sqIndex('e4'));assert.equal(seat.focus,sqIndex('e4'));
+ s.point(sqIndex('e2'));assert.equal(seat.phase,'target');
+ assert.match(s.point(sqIndex('f4')).say,/이동 불가/);assert.equal(seat.focus,sqIndex('f4'));
+ s.point(-1);s.point(64);s.point(NaN);assert.equal(seat.focus,sqIndex('f4'));assert.equal(s.history.length,0);
+});
+test('체크 상태에서도 방어 가능한 말의 점자 선택 정보가 보존됨',()=>{
+ const s=new Session({kind:'pvp',fen:'k3r3/8/8/8/8/8/8/4K3 w - - 0 1'}),seat=s.seat('P1');
+ seat.focus=sqIndex('e1');assert.equal(s.status().check,true);assert.match(s.render(seat).code,/pick/);assert.match(s.render(seat).line,/선택 가능 · 체크/);
+});
+test('잘못된 저장 설정·차례·승급·선택을 안전하게 거부',()=>{
+ const s=new Session({kind:'cpu'});s.point(sqIndex('e2'));const snap=JSON.parse(s.snapshot());
+ for(const patch of [{level:999},{moveLimit:-1},{allowUndo:'yes'},{fen:'8/8/8/8/8/8/8/4K3 w - - 0 1'},{fen:START_FEN.replace(' w ',' b ')},{seats:[{...snap.seats[0],targets:[0]}]},{seats:[{...snap.seats[0],phase:'promo'}]}])
+   assert.throws(()=>Session.restore(JSON.stringify({...snap,...patch})));
+ assert.equal(Session.restore(s.snapshot()).seat('P1').phase,'target');
+});
+test('랜덤 합법 대국 24개: 왕 보존, 자기 왕 노출 없음, FEN 왕복',()=>{
+ let seed=0x1234abcd,plies=0;const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ for(let g=0;g<24;g++){
+  let s=parseFen();
+  for(let i=0;i<120&&!status(s).over;i++){
+    const moves=legalMoves(s),m=moves[Math.floor(rnd()*moves.length)],side=s.turn;
+    assert.notEqual(m.capture?.toLowerCase(),'k');s=makeMove(s,m);
+    assert.equal(inCheck(s,side),false);assert.equal(s.board.filter(x=>x==='K').length,1);assert.equal(s.board.filter(x=>x==='k').length,1);
+    assert.equal(toFen(parseFen(toFen(s))),toFen(s));plies++;
+  }
+ }
+ assert.ok(plies>=1000,plies+' plies');console.log('  무작위 합법 수 검증:',plies);
 });
 console.log(`\n모두 통과: ${n}개`);

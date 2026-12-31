@@ -27,6 +27,7 @@ try {
  for(let i=0;i<10;i++)assert.equal(m.slice(i*96,i*96+60),hex.slice(i*60,i*60+60));
  assert.ok(Array.from({length:10},(_,i)=>m.slice(i*96+60,(i+1)*96)).join('').includes('1')||/[2-9a-f]/i.test(Array.from({length:10},(_,i)=>m.slice(i*96+60,(i+1)*96)).join('')));
  source.emit('key',{address:'dot',keyCode:'KeyRaw1'});
+ source.emit('key',{address:'disconnected',keyCode:'KeyFunction1'});
  source.emit('key',{address:'mon',keyCode:'PanningLeft',monarchKey:'RIGHT_PAD_DOWN'});
  source.emit('key',{address:'mon',keyCode:'MonarchKey',detail:'SPACE'});
  source.emit('key',{address:'mon',keyCode:'MonarchKey',detail:'PLUS'});

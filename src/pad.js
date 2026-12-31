@@ -127,7 +127,12 @@ export function createPads({onCommand,onState,onDevices,isActive=()=>true}) {
         sdk=directSdk;KeyCodes=directKeyCodes;attach(directSdk,DataCodes);
       }
       if(directHasDevices())return '닷패드가 이미 연결되어 있어요.';
-      if(await useDotTunes())return '';
+      // requestDevice must run within the user's activation. Avoid awaiting a
+      // second localhost probe when the direct SDK is already ready.
+      if(!directSdk){
+        if(await useDotTunes())return '';
+        if(await loadDirect())return '블루투스 연결 준비가 끝났어요. 연결 버튼을 한 번 더 눌러 주세요.';
+      }
       if(!navigator.bluetooth)return '이 브라우저는 블루투스를 지원하지 않아요. 크롬이나 엣지에서 열어 주세요.';
       if(!directSdk)return '닷패드 연결 프로그램(SDK)을 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.';
       if(connecting)return '이미 닷패드 연결을 시도하고 있어요.';
