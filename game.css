@@ -527,3 +527,61 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
 .high-contrast .stage:has(#scene-menu[data-screen="menu"]:not([hidden])){background:#000;}
 .high-contrast #scene-menu[data-screen="menu"] #castle{display:none;}
 .high-contrast #scene-menu[data-screen="menu"] :is(.logo,.logo-en){color:#fff;text-shadow:none;}
+
+/* Optional tactile controller: part of the game, not a white debug window. */
+.pin-toggle[aria-expanded="true"]{background:#26314c;color:var(--champagne);border:1px solid #c2a46d;}
+.stage > .pinwrap.show{
+  background:#151d32f5;border:1px solid #566681;color:var(--ink);
+  border-radius:14px;box-shadow:0 10px 30px #05091380;
+}
+.stage > .pinwrap.show:has(.pinpad:nth-child(2)){background:none;border:0;box-shadow:none;}
+.pinpad{color:var(--ink);}
+.pin-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 1px 7px;font-size:14px;font-weight:800;color:var(--ivory);grid-area:header;}
+.pin-format{color:#a9b6d1;font-size:12px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.pin-seat{display:block;min-width:0;overflow-wrap:anywhere;}
+.pin-seat.seat-black{color:#f1c188;}
+.pinpad canvas{border-radius:7px;border:1px solid #b7b9b3;display:block;}
+.pin-preview{margin-bottom:4px;}
+.pinpad .line{color:#eaf0fc;background:#202d46;border-radius:8px;border:0;border-left:3px solid #799ec7;padding:8px 9px;font-weight:650;text-align:left;line-height:1.4;}
+.pinpad[data-no="2"] .line{border-left-color:#c99758;}
+.pinpad .braille-code{color:#dfd4b5;text-align:left;margin:5px 1px 2px;line-height:1.4;}
+.pinpad .padkeys{margin-top:7px;}
+.pinpad .padkeys-main{grid-template-areas:"back up select" "left down right";gap:5px;}
+.pinpad .padkeys-main [data-cmd="BACK"]{grid-area:back;}
+.pinpad .padkeys-main [data-cmd="UP"]{grid-area:up;}
+.pinpad .padkeys-main [data-cmd="SELECT"]{grid-area:select;}
+.pinpad .padkeys-main [data-cmd="LEFT"]{grid-area:left;}
+.pinpad .padkeys-main [data-cmd="DOWN"]{grid-area:down;}
+.pinpad .padkeys-main [data-cmd="RIGHT"]{grid-area:right;}
+.stage .pinpad .padkeys-main button{background:#273650;border:1px solid #566a89;min-height:44px;color:#f3f5ff;font-size:13px;line-height:1.2;}
+.stage .pinpad .padkeys-main [data-cmd="SELECT"]{background:#a73c13;border-color:#e59c61;color:#fff;}
+.stage .pinpad .padkeys-main :is([data-cmd="LEFT"],[data-cmd="RIGHT"]){font-size:22px;}
+.pinpad .padkeys-extra{border-top:1px solid #465472;}
+.stage .pinpad .padkeys-extra button{background:#1c2940;border:1px solid #465472;color:#dce6f8;min-height:38px;}
+.stage .pinpad .padkeys button:hover{border-color:var(--gold);}
+@media(min-width:1000px){
+  .stage > .pinwrap.show:has(.pinpad:nth-child(2)) .pinpad{
+    background:#151d32f5;border:1px solid #566681;border-radius:14px;box-shadow:0 10px 30px #05091380;
+  }
+}
+@media(max-width:899px){
+  .stage > .pinwrap.show .pinpad:only-child{grid-template-areas:"header header" "info info" "preview keys";}
+  .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) > .pinwrap.show .pinpad:only-child{grid-template-areas:"header" "info" "keys";}
+}
+.large-text .pinpad .pin-header,.large-text .stage .pinpad .padkeys button{font-size:16px;}
+.high-contrast .stage > .pinwrap.show,.high-contrast .stage > .pinwrap.show .pinpad{background:#000;color:#fff;border-color:#fff;}
+.high-contrast .pinpad :is(.pin-seat,.pin-format,.line,.braille-code){color:#fff;background:#000;}
+.high-contrast .stage .pinpad .padkeys button{background:#000;border-color:#fff;color:#fff;}
+.high-contrast .stage .pinpad .padkeys [data-cmd="SELECT"]{color:#000;background:#ffd600;}
+/* Promotion offers the same four choices on the screen as on the tactile line.
+   Users without a keyboard or a visible controller can finish the move. */
+.board-area{position:relative;}
+.promotion{position:absolute;z-index:8;top:50%;left:50%;transform:translate(-50%,-50%);width:min(92%,380px);max-height:100%;overflow:auto;background:#151e34f9;color:var(--ink);border:1px solid var(--gold);border-radius:16px;padding:14px;text-align:center;box-shadow:0 12px 50px #000a;}
+.promotion h2{font-size:21px;color:var(--champagne);margin:0;}
+.promotion p{font-size:15px;margin:2px 0 10px;}
+.promotion-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:10px;}
+.promotion-options button{min-height:74px;background:#24304b;color:var(--ivory);border:1px solid #6b7ea6;border-radius:10px;display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;cursor:pointer;font-size:15px;font-weight:700;}
+.promotion-options .glyph{width:30px;height:30px;color:var(--champagne);}
+.promotion-options button.promo-selected,.promotion-options button:focus-visible{outline:2px solid var(--cursor);outline-offset:2px;}
+.high-contrast .promotion,.high-contrast .promotion-options button{background:#000;color:#fff;border-color:#fff;}
+.large-text .promotion :is(h2,p,button){font-size:20px;}
