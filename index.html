@@ -427,6 +427,68 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
   .large-text:not(.large-board) .stage #scene-play .board-wrap{--side:min(100cqw - 34px,100cqh - 28px,520px);}
 }
 
+/* Compact game lobby. The original castle is retained as a small brand
+   illustration; all modes are equal, readable controls in reading order. */
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]){
+  justify-content:safe center;gap:12px;padding:10px 8px 12px;overflow-x:hidden;
+}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .path{
+  --menu-cols:2;display:grid;grid-template-columns:repeat(var(--menu-cols),minmax(0,1fr));gap:12px;width:min(100%,760px);flex:0 0 auto;padding:4px;
+}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .path::before{display:none;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .path li{min-width:0;display:flex;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node{
+  min-height:84px;grid-template-columns:46px minmax(0,1fr);gap:12px;padding:11px 13px;align-items:center;
+  border:1.5px solid #62708f;border-radius:13px;background:linear-gradient(115deg,#212c47,#10172c 80%);box-shadow:0 6px 14px -10px #000;
+}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .lantern{width:46px;height:46px;border-radius:10px;padding:9px;color:var(--champagne);background:#151c31;border-color:#55617f;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card{display:flex;flex-direction:column;gap:3px;min-width:0;border:0;background:none;box-shadow:none;padding:0;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card small{display:none;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card b{font-family:var(--font-ui);font-size:19px;font-weight:800;color:var(--ivory);line-height:1.3;word-break:keep-all;overflow-wrap:anywhere;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card span{font-size:14px;color:#D0D6E8;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node:is(:focus-visible,.cursor){border-color:var(--cursor);outline:3px solid var(--cursor);outline-offset:2px;background:linear-gradient(115deg,#333c55,#1b2236);}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node.lit .lantern{background:var(--champagne);color:#302512;box-shadow:none;}
+#scene-menu[data-screen="menu"] .title-art{display:grid;grid-template-columns:94px auto;grid-template-rows:auto auto;justify-content:center;column-gap:12px;text-align:left;align-items:center;}
+#scene-menu[data-screen="menu"] #castle{grid-column:1;grid-row:1/3;width:94px;height:auto;max-height:none;}
+#scene-menu[data-screen="menu"] .logo-en{grid-column:2;grid-row:1;align-self:end;font-size:14px;text-indent:0;}
+#scene-menu[data-screen="menu"] .logo{grid-column:2;grid-row:2;align-self:start;font-size:32px;}
+#scene-menu[data-screen="menu"] .rule{display:none;}
+#scene-menu[data-screen="menu"] .status{padding:5px 13px;max-width:100%;font-size:15px;}
+@media(min-width:1000px){
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"]{
+    display:grid;grid-template-columns:minmax(220px,310px) minmax(0,740px);
+    grid-template-rows:auto auto;align-content:safe center;align-items:center;justify-content:center;column-gap:clamp(24px,4vw,64px);row-gap:12px;
+  }
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] #titleArt{
+    grid-column:1;grid-row:1/3;display:flex;flex-direction:column;text-align:center;gap:5px;
+  }
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] #castle{width:min(100%,300px);max-height:26dvh;}
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] .logo-en{align-self:center;font-size:18px;}
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] .logo{align-self:center;font-size:48px;}
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] .status{grid-column:2;grid-row:1;justify-self:start;}
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] .path{grid-column:2;grid-row:2;width:100%;}
+}
+@media(max-height:700px) and (min-width:600px){
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node{min-height:72px;padding:9px 12px;}
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .path{gap:10px;}
+}
+@media(max-width:599px){
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]){gap:8px;padding:8px 4px;}
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .path{gap:10px;}
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node{min-height:104px;grid-template-columns:1fr;gap:6px;padding:10px;align-content:start;}
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .lantern{width:30px;height:30px;padding:5px;border-radius:8px;}
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card b{font-size:17px;}
+}
+@media(max-width:339px){
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .path{--menu-cols:1;}
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node{grid-template-columns:36px minmax(0,1fr);min-height:72px;align-content:center;}
+}
+.large-text #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card b{font-size:26px;}
+.large-text #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card span,.large-text #scene-menu[data-screen="menu"] .status{font-size:20px;}
+.high-contrast #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node{background:#000;border-color:#fff;}
+.high-contrast #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card :is(b,span){color:white;}
+.high-contrast #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node:is(:focus-visible,.cursor){border-color:var(--cursor);outline-color:var(--cursor);}
+
 </style>
 </head>
 <body>
@@ -2343,7 +2405,7 @@ function settingsItems(inGame=false){
     ['braille','braille','20셀 점자',prefs.braille==='korean'?'한글 시험':'영문 코드','고정 한글 용어와 영문 상태 코드 중 선택해요.'],
   ];
   return [...opts.map(([key,en,title,value,desc])=>({glyph:GLYPHS.lamp,en:en+' '+(typeof prefs[key]==='boolean'?(prefs[key]?'on':'off'):prefs[key]),title:title+': '+value,short:({'contrast':'대비','largeBoard':'큰 판','largeText':'큰 글씨','reduce':'연출','voice':'음성','braille':'점자'}[key])+' '+(typeof prefs[key]==='boolean'?(prefs[key]?'켜짐':'꺼짐'):key==='voice'?(prefs.voice==='tts'?'게임':'낭독'):(prefs.braille==='korean'?'한글':'영문')),desc:desc+' F1로 변경.',act:()=>{updatePref(key);if(inGame){actionItems=settingsItems(true);refreshActions();}else refresh(true);}})),
-    {glyph:GLYPHS.lamp,en:'braille guide',title:'점자 읽는 법',desc:BRAILLE_GUIDE,act:()=>inGame?showGuideAction():open('guide')}];
+    {glyph:GLYPHS.lamp,en:'braille guide',title:'점자 읽는 법',desc:BRAILLE_GUIDE,displayDesc:'20셀 상태·좌표·말·행동 코드 안내',act:()=>inGame?showGuideAction():open('guide')}];
 }
 function buildItems() {
   if(screen==='settings')return settingsItems();
@@ -2358,7 +2420,7 @@ function buildItems() {
     {glyph:GLYPHS.lamp,en:'SETTINGS',title:'접근성 설정',desc:'고대비·큰 글씨·큰 체스판·음성·20셀 점자.',act:()=>open('settings')},
     ...(allSaves().length?[{glyph:GLYPHS.r,en:'CONTINUE',title:'저장된 대국 이어하기',desc:'이 브라우저에 저장된 판을 이어서 둬요.',act:()=>open('resume')}]:[]),
   ];
-  if(screen==='special') return SPECIAL_LESSONS.map(l=>({glyph:GLYPHS[l.piece],en:l.en.toUpperCase(),title:l.title,desc:l.rule,lit:cleared.has('special:'+l.id),act:()=>openSpecial(l.id)}));
+  if(screen==='special') return SPECIAL_LESSONS.map(l=>({glyph:GLYPHS[l.piece],en:l.en.toUpperCase(),title:l.title,desc:l.rule,displayDesc:l.goal,lit:cleared.has('special:'+l.id),act:()=>openSpecial(l.id)}));
   if(screen==='specialPractice')return [{glyph:GLYPHS[specialTutorial.lesson.piece],en:'PRACTICE',title:specialTutorial.info.title,desc:(specialTutorial.note?specialTutorial.note+' ':'')+specialTutorial.info.desc,act:()=>tutorialCommand('SELECT')}];
   if(screen==='resume'){
     const list=allSaves().map(r=>({glyph:GLYPHS.k,en:'RESUME '+(r.cfg.kind==='cpu'?'CPU':r.cfg.tgame!==undefined?'MATCH':r.cfg.kind==='lesson'?PIECE_EN[r.cfg.lesson]:'DUEL'),title:saveTitle(r.cfg),desc:r.moves+'번 이동 · '+(r.turn==='w'?'흰 말':'검은 말')+' 차례',act:()=>resumeSaved(r)}));
@@ -2418,6 +2480,7 @@ function open(next, quiet) {
   if ((next==='shape'||next==='pattern') && !lessonById(studyLesson)) next='lessons';
   actionOwner=null; $('actions').hidden=true;
   screen = next; idx = 0; session = null; game = null;
+  $('scene-menu').dataset.screen = next;
   $('scene-menu').hidden = false; $('scene-play').hidden = true; $('result').hidden = true; hideIntro();
   for (const id of ['help', 'read', 'undo', 'primary']) $(id).hidden = true;
   $('pinToggle').hidden=false;
@@ -2441,7 +2504,7 @@ function refresh(say) {
   $('menuTitle').textContent = menuCaption();
   $('list').innerHTML = items.map((it, i) => `<li><button type="button" class="node ${it.lit ? 'lit' : ''} ${i === idx ? 'cursor' : ''}" data-i="${i}" aria-current="${i===idx?'true':'false'}" aria-label="${esc(itemLabel(it))}">
       <span class="lantern">${glyphSvg(it.glyph)}</span>
-      <span class="card"><small>${esc(it.en)}</small><b class="${screen === 'tboard' ? 'plain' : ''}">${esc(it.title)}</b><span>${esc(it.desc)}</span></span></button></li>`).join('');
+      <span class="card"><small>${esc(it.en)}</small><b class="${screen === 'tboard' ? 'plain' : ''}">${esc(it.title)}</b><span>${esc(it.displayDesc||it.desc)}</span></span></button></li>`).join('');
   const el = $('list').children[idx];
   if(el&&(say||screen!=='menu'))el.scrollIntoView({block:'nearest'});
   if((hadFocus||say)&&el)focusMenu();
@@ -2455,6 +2518,16 @@ function refresh(say) {
   if (say) speak(itemLabel(items[idx]));
 }
 function listMove(step) { idx = (idx + step + items.length) % items.length; playSound('tick'); refresh(true); }
+// Vertical digital input follows the visible grid. Panning / left-right still
+// visits every item in reading order, including on a single-line Braille display.
+function menuMove(cmd) {
+  const step=previous(cmd)?-1:1;
+  const cols=typeof getComputedStyle==='function' ? Number(getComputedStyle($('list')).getPropertyValue('--menu-cols'))||1 : 1;
+  if(cols<=1||!['UP','DOWN'].includes(cmd)) {listMove(step);return;}
+  const column=Array.from({length:items.length},(_,i)=>i).filter(i=>i%cols===idx%cols);
+  idx=column[(column.indexOf(idx)+step+column.length)%column.length];
+  playSound('tick');refresh(true);
+}
 
 function renderSetup() {
   const el = $('setup');
@@ -2793,8 +2866,7 @@ function command(cmd, seatId) {
   if (!$('assign').hidden) { assignCommand(cmd); return; }
   if(screen==='tutorial'||screen==='specialPractice'){tutorialCommand(cmd==='GAME_MENU'?'BACK':cmd);return;}
   if (screen !== 'play') {
-    if (previous(cmd)) listMove(-1);
-    else if (next(cmd)) listMove(1);
+    if (previous(cmd)||next(cmd)) menuMove(cmd);
     else if (select(cmd)) items[idx].act();
     else if (cmd==='BACK'||cmd==='GAME_MENU') { if(PARENT[screen]) open(parentScreen()); else speak('메뉴예요. 패닝으로 고르고 F1.'); }
     else if (cmd==='BOARD'&&screen==='tboard') speak(rankingText());
