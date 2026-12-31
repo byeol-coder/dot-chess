@@ -21,6 +21,21 @@ try{
  const active=()=>page.evaluate(()=>({sq:document.activeElement?.dataset.sq,action:document.activeElement?.dataset.action,id:document.activeElement?.id,i:document.activeElement?.dataset.i}));
  const status=()=>page.locator('#statusText').textContent();
  const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('dotchess-saves-v1')||'{}'));
+ // Main menu must fit a short desktop window and a regular phone, without
+ // reducing large-text mode or hiding entries. Test exact focus geometry.
+ for(const viewport of [{width:1415,height:605},{width:1106,height:605},{width:1280,height:720},{width:390,height:844}]){
+   await page.setViewportSize(viewport);
+   await page.evaluate(()=>document.fonts.ready);
+   const m=await page.evaluate(()=>{
+     const menu=document.getElementById('scene-menu'),bounds=menu.getBoundingClientRect();
+     const cards=[...document.querySelectorAll('#list .node')].map(el=>el.getBoundingClientRect());
+     return {all:cards.every(r=>r.top>=bounds.top&&r.bottom<=bounds.bottom&&r.left>=bounds.left&&r.right<=bounds.right),count:cards.length,scroll:menu.scrollHeight-menu.clientHeight};
+   });
+   assert.equal(m.count,7);assert.ok(m.all&&m.scroll<=1,JSON.stringify({viewport,...m}));
+ }
+ await page.setViewportSize({width:1363,height:936});
+ await key('F4');assert.equal((await active()).i,'2');await key('F3');assert.equal((await active()).i,'0');
+ await key('ArrowRight');assert.equal((await active()).i,'1');await key('F4');assert.equal((await active()).i,'3');await key('F3');assert.equal((await active()).i,'1');await key('ArrowLeft');
  await key('F1');assert.match(await page.locator('#menuTitle').textContent(),/기본 연습/);
  for(const k of ['F4','F4','F1','F2','F1','F3','F3','F1'])await key(k);
  assert.match(await page.locator('#menuTitle').textContent(),/기본 연습 · 완료/);
