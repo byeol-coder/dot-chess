@@ -1,0 +1,342 @@
+// 닷 체스 — 한 판의 진행 (판·차례·자리별 커서·안내 문구). 화면·닷패드·음성은 여기서 만든 결과를 받아 내기만 한다.
+//
+// 판의 종류(kind)
+//   'lesson' 말 배우기   : 혼자. 별 모으기·폰 끝줄·체크메이트 연습. 상대가 있으면 컴퓨터.
+//   'cpu'    컴퓨터와    : 혼자(흰 말). 컴퓨터가 검은 말.
+//   'pvp'    둘이        : 닷패드 2대. 1P = 흰 말, 2P = 검은 말. 대회 경기도 이것(수 제한·무르기 없음).
+//
+// 닷패드 키는 네 가지만 익히면 된다
+//   패닝 좌·우 PREV/NEXT : 넘기기        F1 MAIN : 정하기        F2 BACK : 뒤로(고른 말 내려놓기)
+//   F3 STATUS : 지금 어떤지 듣기         F4 BOARD : 판 전체 듣기         패닝 동시 HELP : 방법 듣기
+// 음성은 다른 닷 게임처럼 스피커 하나로 함께 듣는다(체스에는 숨길 정보가 없다). 문구는 짧게.
+import { parseFen, toFen, legalMoves, makeMove, status, positionKey, sqName, sideOf, START_FEN } from './chess.js';
+import { renderFrame, toDtmsHex, viewPos } from './tactile.js';
+import { chooseMove } from './ai.js';
+import { lessonById } from './lessons.js';
+import { BR, coord, letter, toHex } from './braille.js';
+
+const PIECE = { p: '폰', n: '나이트', b: '비숍', r: '룩', q: '퀸', k: '킹' };
+const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const PROMO = ['q', 'r', 'b', 'n'];
+const TURN_BOUND = new Set(['PREV', 'NEXT', 'MAIN', 'BACK']);
+
+export class Session {
+  constructor(opts = {}) {
+    this.kind = opts.kind || 'cpu';
+    this.lesson = this.kind === 'lesson' ? lessonById(opts.lesson) : null;
+    this.level = opts.level || 1;                        // 컴퓨터: 1 쉬움 · 2 보통 · 3 어려움
+    this.moveLimit = opts.moveLimit || 0;                // 한 사람이 둘 수 있는 수(0 = 제한 없음). 다 두면 남은 말 점수로 가린다.
+    this.allowUndo = opts.allowUndo ?? true;
+    this.onOutput = opts.onOutput || null;
+    this.state = parseFen(opts.fen || (this.lesson ? this.lesson.fen : START_FEN), opts.variant || (this.lesson ? this.lesson.variant : 'standard'));
+    this.history = [];
+    this.lastMove = null;
+    this.paused = false;
+    const two = this.kind === 'pvp';
+    this.names = two ? (opts.names || ['1P', '2P']) : ['나'];
+    this.seats = (two ? ['w', 'b'] : ['w']).map((side, i) => ({ no: i + 1, id: 'P' + (i + 1), side, name: this.names[i], phase: 'pick', focus: 0, from: -1, targets: [], promoIdx: 0 }));
+    for (const s of this.seats) s.focus = this._pickList(s)[0] ?? 0;
+    this._say = []; this._sfx = null; this._notice = null;
+  }
+
+  seat(id) { return this.seats.find((s) => s.id === id) || null; }
+  get solo() { return this.kind !== 'pvp'; }
+  get collect() { return this.state.variant === 'collect'; }
+
+  // 남은 말 점수 (폰 1 · 나이트 3 · 비숍 3 · 룩 5 · 퀸 9)
+  material() {
+    const m = { w: 0, b: 0 };
+    for (const p of this.state.board) if (p) m[sideOf(p)] += VALUE[p.toLowerCase()];
+    return m;
+  }
+  movesBy(side) { return this.history.filter((h) => h.side === side).length; }
+
+  status() {
+    const st = status(this.state, this._repetitions());
+    if (!st.over && this.moveLimit && this.movesBy('w') >= this.moveLimit && this.movesBy('b') >= this.moveLimit) {
+      const m = this.material();
+      return { over: true, reason: 'limit', winner: m.w === m.b ? null : m.w > m.b ? 'w' : 'b', check: false };
+    }
+    return st;
+  }
+
+  currentMover() {
+    if (this.status().over) return null;
+    return this.seats.find((s) => s.side === this.state.turn) || null;
+  }
+
+  _repetitions() {
+    const key = positionKey(this.state);
+    return 1 + this.history.filter((h) => positionKey(h.state) === key).length;
+  }
+
+  // ---------- 시작 안내 ----------
+  start() {
+    const how = '패닝으로 말을 고르고 F1.';
+    if (this.kind === 'lesson') this._tell(`${this.lesson.title} 배우기. ${this.lesson.rule} ${this.lesson.goal} ${how}`);
+    else if (this.kind === 'cpu') this._tell(`컴퓨터와 한 판. 내가 흰 말이에요. ${how}`);
+    else this._tell(`${this.names[0]} 흰 말, ${this.names[1]} 검은 말.${this.moveLimit ? ` 한 사람 ${this.moveLimit}수까지.` : ''} ${this.names[0]} 차례.`);
+    return this._flush();
+  }
+
+  // ---------- 명령 ----------
+  handle(id, cmd) {
+    const seat = this.seat(id);
+    if (!seat) return this._flush();
+    const st = this.status();
+    if (cmd === 'STATUS') { this._tell(this._statusText(seat, st)); return this._flush(); }
+    if (cmd === 'BOARD') { this._tell(this._boardText()); return this._flush(); }
+    if (cmd === 'HELP') { this._tell(`${this.lesson ? this.lesson.rule + ' ' : ''}패닝으로 말을 고르고 F1. 갈 칸도 패닝으로 고르고 F1. F2 뒤로, F3 지금 어떤지, F4 판 전체.`); return this._flush(); }
+    if (cmd === 'UNDO') return this._undo();
+    if (!TURN_BOUND.has(cmd)) return this._flush();
+    if (this.paused) { this._tell('닷패드를 기다리는 중이에요.'); return this._flush(); }
+    if (st.over) { this._tell(this._resultText(st)); return this._flush(); }
+    if (this.currentMover() !== seat) { this._notice = seat.id; return this._flush(); } // 그 닷패드 점자 줄에만 잠깐 알린다
+
+    if (cmd === 'NEXT' || cmd === 'PREV') this._cycle(seat, cmd === 'NEXT' ? 1 : -1);
+    else if (cmd === 'MAIN') this._main(seat);
+    else this._back(seat);
+    return this._flush();
+  }
+
+  // 화면에서 칸을 누름(옆에서 돕는 사람용). 지금 차례인 사람의 손으로 친다.
+  point(sq) {
+    const seat = this.currentMover();
+    if (!seat || this.paused) return this._flush();
+    const moves = legalMoves(this.state);
+    if (seat.phase === 'target' && seat.targets.includes(sq)) { seat.focus = sq; this._main(seat); }
+    else if (moves.some((m) => m.from === sq)) { seat.phase = 'pick'; seat.targets = []; seat.focus = sq; this._main(seat); }
+    else this._tell(this._describe(sq));
+    return this._flush();
+  }
+
+  _pickList(seat) {
+    let squares;
+    if (this.state.turn === seat.side && !status(this.state).over) squares = [...new Set(legalMoves(this.state).map((m) => m.from))];
+    else squares = this.state.board.map((p, i) => (p && sideOf(p) === seat.side ? i : -1)).filter((i) => i >= 0);
+    return this._sorted(seat, squares);
+  }
+
+  // 왼쪽 → 오른쪽, 같은 줄이면 내 쪽에서 가까운 칸부터
+  _sorted(seat, squares) {
+    return squares.sort((a, b) => {
+      const pa = viewPos(seat.side, a), pb = viewPos(seat.side, b);
+      return pa.col - pb.col || pb.row - pa.row;
+    });
+  }
+
+  _cycle(seat, step) {
+    if (seat.phase === 'promo') {
+      seat.promoIdx = (seat.promoIdx + step + PROMO.length) % PROMO.length;
+      this._tell(PIECE[PROMO[seat.promoIdx]]);
+      return;
+    }
+    const list = seat.phase === 'target' ? seat.targets : this._pickList(seat);
+    if (list.length === 0) return;
+    const i = list.indexOf(seat.focus);
+    seat.focus = list[i < 0 ? (step > 0 ? 0 : list.length - 1) : (i + step + list.length) % list.length];
+    if (seat.phase === 'target') this._tell(this._describeTarget(seat, seat.focus));
+    else this._tell(`${this._describe(seat.focus)}, 갈 곳 ${this._targetsOf(seat.focus).length}`);
+  }
+
+  _targetsOf(from) { return [...new Set(legalMoves(this.state).filter((m) => m.from === from).map((m) => m.to))]; }
+
+  _main(seat) {
+    const moves = legalMoves(this.state);
+    if (seat.phase === 'pick') {
+      const targets = this._targetsOf(seat.focus);
+      if (targets.length === 0) { this._tell('이 말은 지금 갈 곳이 없어요.'); return; }
+      seat.from = seat.focus;
+      seat.targets = this._sorted(seat, targets);
+      seat.phase = 'target';
+      seat.focus = seat.targets[0];
+      this._tell(`${PIECE[this.state.board[seat.from].toLowerCase()]} 들었어요. ${this._describeTarget(seat, seat.focus)}`);
+    } else if (seat.phase === 'target') {
+      const cands = moves.filter((m) => m.from === seat.from && m.to === seat.focus);
+      if (cands.length === 0) return;
+      if (cands[0].promo) { seat.phase = 'promo'; seat.promoIdx = 0; this._tell('끝줄이에요. 패닝으로 바꿀 말을 고르고 F1. 퀸'); return; }
+      this._play(seat, cands[0]);
+    } else {
+      const m = moves.find((x) => x.from === seat.from && x.to === seat.focus && x.promo === PROMO[seat.promoIdx]);
+      if (m) this._play(seat, m);
+    }
+  }
+
+  _back(seat) {
+    if (seat.phase === 'promo') { seat.phase = 'target'; this._tell(this._describeTarget(seat, seat.focus)); }
+    else if (seat.phase === 'target') { seat.phase = 'pick'; seat.focus = seat.from; seat.targets = []; this._tell(`내려놓았어요. ${this._describe(seat.focus)}`); }
+    else this._tell('고른 말이 없어요.');
+  }
+
+  // ---------- 수 두기 ----------
+  _play(seat, move) {
+    this._apply(move, seat);
+    if (this.solo && this.state.turn === 'b' && !this.status().over) {
+      const reply = chooseMove(this.state, this.level);
+      if (reply) this._apply(reply, null);
+    }
+    const st = this.status();
+    for (const s of this.seats) {
+      s.phase = 'pick'; s.targets = []; s.from = -1;
+      if (this.currentMover() === s) s.focus = this._pickList(s)[0] ?? s.focus;
+      else if (s === seat) s.focus = move.to;
+    }
+    if (st.over) this._tell(this._resultText(st));
+    else {
+      const mover = this.currentMover();
+      this._tell(`${this.solo ? '내' : mover.name} 차례. ${this._describe(mover.focus)}.`);
+    }
+  }
+
+  _apply(move, actor) {
+    const side = this.state.turn;
+    this.history.push({ state: this.state, lastMove: this.lastMove, side, byAi: !actor });
+    this.state = makeMove(this.state, move);
+    this.lastMove = move;
+    const st = this.status();
+    const lost = st.over && st.winner && this.solo && st.winner !== 'w';
+    this._sfx = st.over ? (st.winner ? (lost ? 'lose' : 'win') : 'draw') : st.check ? 'check' : move.capture ? 'capture' : 'move';
+    const who = !actor ? '컴퓨터, ' : this.solo ? '' : `${actor.name}, `;
+    this._tell(who + this._moveText(move) + (st.check && !st.over ? ' 체크!' : ''));
+  }
+
+  _moveText(m) {
+    let text = (m.flag === 'castleK' || m.flag === 'castleQ') ? `캐슬링, 킹 ${sqName(m.to)}` : `${PIECE[m.piece.toLowerCase()]} ${sqName(m.from)}에서 ${sqName(m.to)}`;
+    if (m.capture) text += `, ${this.collect ? '별' : PIECE[m.capture.toLowerCase()]} 잡음`;
+    if (m.promo) text += `, ${PIECE[m.promo]}으로 바뀜`;
+    return text + '.';
+  }
+
+  // 무르기(화면·키보드에서만, 연습 판에서만). 컴퓨터의 응수까지 함께 되돌린다.
+  _undo() {
+    if (!this.allowUndo) { this._tell('이 판은 무를 수 없어요.'); return this._flush(); }
+    if (!this.history.some((h) => !h.byAi)) { this._tell('되돌릴 수가 없어요.'); return this._flush(); }
+    let h;
+    do { h = this.history.pop(); } while (h.byAi);
+    this.state = h.state; this.lastMove = h.lastMove;
+    for (const s of this.seats) { s.phase = 'pick'; s.targets = []; s.from = -1; s.focus = this._pickList(s)[0] ?? 0; }
+    const mover = this.currentMover();
+    this._tell(`한 수 물렀어요. ${this.solo ? '내' : mover.name} 차례.`);
+    return this._flush();
+  }
+
+  // ---------- 문구 ----------
+  _owner(p) {
+    const white = sideOf(p) === 'w';
+    return this.solo ? (white ? '내' : '상대') : (white ? '흰' : '검은');
+  }
+
+  _describe(sq) {
+    const p = this.state.board[sq];
+    if (!p) return `${sqName(sq)} 빈칸`;
+    if (this.collect && sideOf(p) === 'b') return `${sqName(sq)} 별`;
+    return `${this._owner(p)} ${PIECE[p.toLowerCase()]} ${sqName(sq)}`;
+  }
+
+  _describeTarget(seat, sq) {
+    const p = this.state.board[sq];
+    if (p) return `${sqName(sq)}, ${this.collect ? '별' : `${this._owner(p)} ${PIECE[p.toLowerCase()]}`} 잡기`;
+    if (sq === this.state.ep && this.state.board[seat.from]?.toLowerCase() === 'p') return `${sqName(sq)}, 지나가는 폰 잡기`;
+    return sqName(sq);
+  }
+
+  _scoreText() {
+    const m = this.material();
+    return this.solo ? `점수 나 ${m.w}, 상대 ${m.b}.` : `점수 ${this.names[0]} ${m.w}, ${this.names[1]} ${m.b}.`;
+  }
+
+  _statusText(seat, st) {
+    if (st.over) return this._resultText(st);
+    const mover = this.currentMover();
+    let t = `${this.solo ? '내' : mover.name} 차례.`;
+    if (st.check) t += ' 체크예요. 킹을 지켜요.';
+    t += ` ${this._describe(seat.focus)}.`;
+    if (this.collect) t += ` 남은 별 ${this.state.board.filter((p) => p === 'p').length}개.`;
+    else if (this.state.variant === 'standard') t += ` ${this._scoreText()}`;
+    if (this.moveLimit) t += ` 남은 수 ${this.moveLimit - this.movesBy(mover.side)}.`;
+    if (this.lastMove) t += ` 마지막 수 ${sqName(this.lastMove.from)}에서 ${sqName(this.lastMove.to)}.`;
+    return t;
+  }
+
+  _boardText() {
+    const groups = new Map();
+    this.state.board.forEach((p, sq) => {
+      if (!p) return;
+      const star = this.collect && sideOf(p) === 'b';
+      const key = star ? '별' : `${this._owner(p)} 말`;
+      groups.set(key, [...(groups.get(key) || []), star ? sqName(sq) : `${PIECE[p.toLowerCase()]} ${sqName(sq)}`]);
+    });
+    return [...groups].map(([k, v]) => `${k}: ${v.join(', ')}.`).join(' ');
+  }
+
+  _resultText(st) {
+    const next = 'F1을 누르면 넘어가요.';
+    if (this.kind === 'lesson') return st.winner === 'w' ? `성공! ${this.movesBy('w')}수. ${next}` : `막혔어요. ${next}`;
+    const why = st.reason === 'checkmate' ? '체크메이트! ' : st.reason === 'limit' ? `수를 다 뒀어요. ${this._scoreText()} ` : '';
+    if (!st.winner) return `${why}비겼어요. ${next}`;
+    if (this.solo) return `${why}${st.winner === 'w' ? '내가 이겼어요!' : '컴퓨터가 이겼어요.'} ${next}`;
+    return `${why}${this.names[st.winner === 'w' ? 0 : 1]} 승리! ${next}`;
+  }
+
+  // 혼자 하는 판에서 내가 이겼는가 / 둘이 하는 판이 끝났는가
+  won(st = this.status()) { return st.over && (this.solo ? st.winner === 'w' : true); }
+
+  // ---------- 자리별 화면 ----------
+  // opts.tagOnly: 자리 확인 중(점자 줄에 1P / 2P 만), opts.notice: «지금은 상대 차례»를 잠깐 띄우는 중
+  render(seat, opts = {}) {
+    const mine = this.currentMover() === seat;
+    const frame = renderFrame({
+      board: this.state.board, side: seat.side, focus: seat.focus, collect: this.collect,
+      targets: seat.phase === 'pick' ? [] : seat.targets, myTurn: mine && !this.paused && !opts.tagOnly,
+    });
+    const { cells, line } = this._braille(seat, mine, opts);
+    return { hex: toDtmsHex(frame), textHex: toHex(cells), cells, line };
+  }
+
+  _braille(seat, mine, opts) {
+    const st = this.status(), two = !this.solo;
+    const tag = two ? [...BR.tag[seat.no], 0] : [];
+    const label = two ? `${seat.no}P ` : '';
+    if (opts.tagOnly) return { cells: tag, line: label.trim() };
+    if (this.paused) return { cells: [...tag, ...BR.wait], line: `${label}기다리는 중` };
+    if (opts.notice) return { cells: BR.notYou, line: '지금은 상대 차례' };
+    if (st.over) {
+      const w = !st.winner ? 'draw' : st.winner === seat.side ? 'win' : 'lose';
+      return { cells: [...tag, ...BR[w]], line: label + { win: '이김', lose: '짐', draw: '비김' }[w] };
+    }
+    if (!mine) return { cells: [...tag, ...BR.theirTurn], line: `${label}상대 차례` };
+    const name = sqName(seat.focus);
+    if (seat.phase === 'promo') return { cells: [...tag, ...coord(name), 0, ...letter(PROMO[seat.promoIdx])], line: `${label}${name} ${PROMO[seat.promoIdx]}` };
+    return { cells: [...tag, ...BR.myTurn, 0, ...coord(name)], line: `${label}내 차례 ${name}` };
+  }
+
+  _tell(text) { if (text) this._say.push(text); }
+
+  _flush() {
+    const out = {
+      say: this._say.join(' '), sound: this._sfx, notice: this._notice,
+      seats: this.seats.map((s) => ({ id: s.id, no: s.no, ...this.render(s, { notice: this._notice === s.id }) })),
+    };
+    this._say = []; this._sfx = null; this._notice = null;
+    if (this.onOutput) this.onOutput(out);
+    return out;
+  }
+
+  // ---------- 저장·복구 ----------
+  snapshot() {
+    return JSON.stringify({
+      kind: this.kind, lesson: this.lesson?.id, level: this.level, moveLimit: this.moveLimit, allowUndo: this.allowUndo, names: this.names,
+      variant: this.state.variant, fen: toFen(this.state),
+      history: this.history.map((h) => ({ fen: toFen(h.state), lastMove: h.lastMove, side: h.side, byAi: h.byAi })),
+      lastMove: this.lastMove, seats: this.seats,
+    });
+  }
+
+  static restore(json, opts = {}) {
+    const d = JSON.parse(json);
+    const s = new Session({ ...opts, kind: d.kind, lesson: d.lesson, level: d.level, moveLimit: d.moveLimit, allowUndo: d.allowUndo, names: d.names, fen: d.fen, variant: d.variant });
+    s.history = d.history.map((h) => ({ ...h, state: parseFen(h.fen, d.variant) }));
+    s.lastMove = d.lastMove; s.seats = d.seats.map((x) => ({ ...x }));
+    return s;
+  }
+}

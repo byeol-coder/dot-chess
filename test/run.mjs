@@ -1,0 +1,150 @@
+// node test/run.mjs
+import assert from 'node:assert/strict';
+import { parseFen, perft, legalMoves, status, sqIndex, toFen, START_FEN } from '../src/chess.js';
+import { renderFrame, toDtmsHex, fromDtmsHex } from '../src/tactile.js';
+import { Session } from '../src/session.js';
+import { LESSONS } from '../src/lessons.js';
+import { BR, coord, toHex } from '../src/braille.js';
+import { createTournament, nextGame, record, standings } from '../src/tournament.js';
+import { encodeGrid, newGrid } from '../dotpad-sdk/dot-tunes-link.js';
+
+let n = 0;
+const test = (name, fn) => { fn(); n++; console.log('통과 ·', name); };
+const pin = (frame, x, y) => frame[y * 60 + x];
+
+test('규칙: 표준 검증 국면 4종의 경우의 수, 체크메이트·스테일메이트', () => {
+  assert.deepEqual([1, 2, 3, 4].map((d) => perft(parseFen(), d)), [20, 400, 8902, 197281]);
+  assert.deepEqual([1, 2, 3].map((d) => perft(parseFen('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1'), d)), [48, 2039, 97862]);
+  assert.deepEqual([1, 2, 3].map((d) => perft(parseFen('rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8'), d)), [44, 1486, 62379]);
+  assert.deepEqual([1, 2, 3, 4].map((d) => perft(parseFen('8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1'), d)), [14, 191, 2812, 43238]);
+  assert.equal(status(parseFen('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3')).reason, 'checkmate');
+  assert.equal(status(parseFen('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')).reason, 'stalemate');
+});
+
+test('촉각 화면: 말이 점자 글자로 나오고, 상대 말 앞에 6점, 커서 줄, 차례 줄', () => {
+  const s = parseFen();
+  const f = renderFrame({ board: s.board, side: 'w', focus: sqIndex('a1'), myTurn: true });
+  // a1 흰 룩(r = 1·2·3·5점): 칸 왼쪽 위가 (2,35), 글자는 x 5~6, y 36~38
+  assert.deepEqual([[5, 36], [5, 37], [5, 38], [6, 36], [6, 37], [6, 38]].map(([x, y]) => pin(f, x, y)), [1, 1, 1, 0, 1, 0]);
+  assert.equal(pin(f, 3, 38), 0);                       // 내 말에는 앞 표시가 없다
+  // a8 검은 룩: 같은 글자 + 앞에 6점
+  assert.deepEqual([[5, 1], [5, 2], [5, 3], [6, 2]].map(([x, y]) => pin(f, x, y)), [1, 1, 1, 1]);
+  assert.equal(pin(f, 3, 3), 1);
+  assert.deepEqual([35, 36, 37, 38, 39].map((y) => pin(f, 8, y)), [1, 1, 1, 1, 1]);   // 커서 = a1 오른쪽 세로줄
+  assert.equal(pin(f, 59, 0) + pin(f, 59, 39), 2);     // 내 차례 줄
+  assert.equal(pin(f, 0, 2), 1);                        // 줄 눈금
+  // 점자 줄 간격: 말이 있는 줄 사이(세로 4·5번째 핀 줄)는 커서 줄 말고는 비어 있다
+  for (let x = 0; x < 59; x++) if (x !== 8) assert.equal(pin(f, x, 34) + pin(f, x, 39), 0, 'x=' + x);
+  // 검은 쪽에서 보면 뒤집혀서 자기 말이 아래에 온다
+  const fb = renderFrame({ board: s.board, side: 'b', focus: -1 });
+  assert.equal(pin(fb, 3, 38), 0); assert.equal(pin(fb, 3, 3), 1);
+});
+
+test('촉각 화면: hex 600자이고 host 공용 모듈(encodeGrid)과 똑같이 인코딩됨', () => {
+  const frame = renderFrame({ board: parseFen().board, side: 'w', focus: 52, targets: [44, 36], myTurn: true });
+  const hex = toDtmsHex(frame);
+  assert.equal(hex.length, 600);
+  assert.deepEqual(fromDtmsHex(hex), frame);
+  const g = newGrid(60, 40);
+  frame.forEach((v, i) => { if (v) g[(i / 60) | 0][i % 60] = 1; });
+  assert.equal(hex, encodeGrid(g));
+});
+
+test('점자 줄: 모든 경우가 20칸 안, hex 40자', () => {
+  assert.equal(toHex([...BR.tag[1], 0, ...BR.myTurn, 0, ...coord('e4')]).length, 40);
+  const all = [...LESSONS.map((l) => new Session({ kind: 'lesson', lesson: l.id })), new Session({ kind: 'cpu' }), new Session({ kind: 'pvp' })];
+  for (const sess of all) for (const seat of sess.seats) for (const opts of [{}, { notice: true }, { tagOnly: true }]) {
+    const r = sess.render(seat, opts);
+    assert.ok(r.cells.length <= 20, r.line); assert.equal(r.textHex.length, 40); assert.equal(r.hex.length, 600);
+  }
+});
+
+const moveTo = (sess, id, from, to) => {
+  const s = sess.seat(id);
+  while (s.focus !== sqIndex(from)) sess.handle(id, 'NEXT');
+  sess.handle(id, 'MAIN');
+  while (s.focus !== sqIndex(to)) sess.handle(id, 'NEXT');
+  return sess.handle(id, 'MAIN');
+};
+
+test('둘이 한 판: 차례 아니면 그 닷패드에만 알림, F2 로 내려놓기, 체크메이트', () => {
+  const sess = new Session({ kind: 'pvp', names: ['하늘', '바다'] });
+  assert.match(sess.start().say, /하늘 흰 말, 바다 검은 말\. 하늘 차례/);
+  const denied = sess.handle('P2', 'MAIN');
+  assert.equal(denied.notice, 'P2'); assert.equal(denied.say, ''); assert.equal(denied.seats[1].line, '지금은 상대 차례');
+  assert.match(sess.handle('P1', 'MAIN').say, /폰 들었어요/);
+  assert.match(sess.handle('P1', 'BACK').say, /내려놓았어요/);
+  assert.equal(sess.seat('P1').phase, 'pick');
+  moveTo(sess, 'P1', 'f2', 'f3'); moveTo(sess, 'P2', 'e7', 'e5'); moveTo(sess, 'P1', 'g2', 'g4');
+  const out = moveTo(sess, 'P2', 'd8', 'h4');
+  assert.match(out.say, /바다, 퀸 d8에서 h4\. 체크메이트! 바다 승리/);
+  assert.equal(out.sound, 'win');
+  assert.deepEqual(out.seats.map((s) => s.line), ['1P 짐', '2P 이김']);
+});
+
+test('말 배우기: 6가지 모두 열리고, 룩 배우기는 3수에 성공', () => {
+  for (const l of LESSONS) {
+    const sess = new Session({ kind: 'lesson', lesson: l.id });
+    assert.equal(sess.status().over, false, l.id); assert.ok(legalMoves(sess.state).length > 0, l.id);
+    assert.match(sess.start().say, new RegExp(`^${l.title} 배우기`));
+  }
+  const sess = new Session({ kind: 'lesson', lesson: 'r' });
+  assert.match(moveTo(sess, 'P1', 'a1', 'a5').say, /룩 a1에서 a5, 별 잡음\. 내 차례/);
+  moveTo(sess, 'P1', 'a5', 'e5');
+  const out = moveTo(sess, 'P1', 'e5', 'e1');
+  assert.match(out.say, /성공! 3수/); assert.ok(sess.won());
+});
+
+test('컴퓨터와: 세 단계 모두 바로 응수하고, 무르기는 응수까지 되돌림', () => {
+  for (const level of [1, 2, 3]) {
+    const sess = new Session({ kind: 'cpu', level });
+    const t = Date.now();
+    const out = moveTo(sess, 'P1', 'e2', 'e4');
+    assert.match(out.say, /폰 e2에서 e4\. 컴퓨터, .*내 차례/);
+    assert.equal(sess.history.length, 2);
+    assert.ok(Date.now() - t < 3000, `단계 ${level} 가 너무 느려요`);
+    sess.handle('P1', 'UNDO');
+    assert.equal(toFen(sess.state), START_FEN);
+  }
+});
+
+test('대회 경기: 수 제한이 끝나면 남은 말 점수로 가리고, 무르기는 안 됨', () => {
+  const sess = new Session({ kind: 'pvp', names: ['하늘', '바다'], moveLimit: 2, allowUndo: false, fen: 'k7/8/8/8/8/8/p7/RK6 w - - 0 1' });
+  moveTo(sess, 'P1', 'a1', 'a2');                       // 흰이 폰을 잡음
+  assert.match(sess.handle('P1', 'UNDO').say, /무를 수 없어요/);
+  moveTo(sess, 'P2', 'a8', 'b8'); moveTo(sess, 'P1', 'a2', 'a3');
+  const out = moveTo(sess, 'P2', 'b8', 'c8');
+  assert.match(out.say, /수를 다 뒀어요\. 점수 하늘 5, 바다 0\. 하늘 승리/);
+  assert.equal(sess.status().winner, 'w');
+});
+
+test('대회: 리그전 대진과 순위', () => {
+  for (const count of [2, 3, 4, 5, 6, 7, 8]) {
+    const names = Array.from({ length: count }, (_, i) => '선수' + (i + 1));
+    const t = createTournament(names);
+    assert.equal(t.games.length, count * (count - 1) / 2, count + '명');
+    const pairs = new Set(t.games.map((g) => [g.white, g.black].sort().join('-')));
+    assert.equal(pairs.size, t.games.length);            // 모두가 서로 한 번씩
+    const whites = names.map((nm) => t.games.filter((g) => g.white === nm).length);
+    assert.ok(Math.max(...whites) - Math.min(...whites) <= 2, '흰 말 횟수가 한쪽으로 쏠림 ' + whites);
+  }
+  const t = createTournament(['가', '나', '다']);
+  assert.equal(nextGame(t), 0);
+  t.games.forEach((g, i) => record(t, i, g.white === '가' ? 'w' : g.black === '가' ? 'b' : 'd'));
+  assert.equal(nextGame(t), -1);
+  assert.deepEqual(standings(t).map((r) => [r.rank, r.name, r.points]), [[1, '가', 2], [2, '나', 0.5], [2, '다', 0.5]]);
+});
+
+test('칸 누르기(화면), 승급, 저장·복구, 판 읽기, 닷패드가 빠지면 멈춤', () => {
+  const sess = new Session({ kind: 'pvp', fen: '7k/P7/8/8/8/8/8/K7 w - - 0 1' });
+  sess.point(sqIndex('a7')); sess.point(sqIndex('a8'));
+  assert.equal(sess.seat('P1').phase, 'promo');
+  const back = Session.restore(sess.snapshot());
+  back.handle('P1', 'NEXT'); back.handle('P1', 'MAIN');   // 퀸 다음 = 룩
+  assert.equal(back.state.board[sqIndex('a8')], 'R');
+  assert.match(back.handle('P2', 'BOARD').say, /흰 말: 룩 a8, 킹 a1\. 검은 말: 킹 h8/);
+  back.paused = true;
+  assert.equal(back.handle('P2', 'MAIN').seats[1].line, '2P 기다리는 중');
+});
+
+console.log(`\n모두 통과: ${n}개`);

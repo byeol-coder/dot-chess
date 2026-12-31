@@ -1,0 +1,511 @@
+// 닷 체스 — 화면과 입력. 규칙·문구는 session.js, 닷패드 연결은 pad.js, 대회는 tournament.js.
+// 화면은 두 가지뿐: «메뉴»(목록을 넘기고 F1)와 «게임». 어디서나 같은 네 키 — 넘기기 · F1 정하기 · F2 뒤로 · F3 듣기.
+import { Session } from './session.js';
+import { LESSONS, lessonById } from './lessons.js';
+import { fromDtmsHex, PAD_W, PAD_H } from './tactile.js';
+import { sideOf, sqName } from './chess.js';
+import { createPads } from './pad.js';
+import { createTournament, nextGame, record, standings } from './tournament.js';
+
+const $ = (id) => document.getElementById(id);
+// 화면에 보이는 말 그림(점 7×7). 닷패드에는 그림이 아니라 점자 글자로 나간다(tactile.js).
+const GLYPHS = {
+  p: ['...#...', '..###..', '..###..', '...#...', '..###..', '.#####.', '.#####.'],
+  r: ['#.#.#.#', '#######', '.#####.', '.#####.', '.#####.', '#######', '#######'],
+  n: ['..##...', '.####..', '######.', '##.###.', '...###.', '..####.', '.######'],
+  b: ['...#...', '..###..', '.##.##.', '.#####.', '..###..', '.#####.', '#######'],
+  q: ['#..#..#', '#..#..#', '.#.#.#.', '.#####.', '.#####.', '.#####.', '#######'],
+  k: ['...#...', '.#####.', '...#...', '.#####.', '.#####.', '.#####.', '#######'],
+  star: ['...#...', '..###..', '#######', '.#####.', '..###..', '.##.##.', '#.....#'],
+  cup: ['#######', '#.###.#', '#.###.#', '.#####.', '..###..', '...#...', '.#####.'],
+  two: ['.#...#.', '###.###', '.#...#.', '.#...#.', '###.###', '###.###', '###.###'],
+  lamp: ['..###..', '.#####.', '#######', '#######', '.#####.', '..###..', '...#...'],
+};
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+const LEVELS = [null, '쉬움', '보통', '어려움'];
+const LIMITS = [20, 30, 40, 0];
+const SVG_VOL = '<svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/></svg>';
+const SVG_VOL_OFF = '<svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/><path d="M16 10l4 4m0 -4l-4 4"/></svg>';
+
+if (new URLSearchParams(location.search).get('embed') === '1') document.body.classList.add('embed');
+
+let screen = 'menu', items = [], idx = 0;            // 메뉴 화면: 지금 보이는 목록과 커서
+let session = null, game = null;                     // 게임 화면: 지금 판과 그 판의 설정
+let soundOn = true, audio = null, prevBoard = null, resultDone = false, quitArmed = 0;
+let assigned = [];                                   // 실제 닷패드를 배정했을 때 [{ no, address, label }]
+let tagUntil = 0, notice = {};
+let setup = { count: 4, limit: 30, names: [] };      // 대회 준비
+let tournament = null;
+
+const store = {
+  get(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } },
+  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} },
+};
+const cleared = new Set(store.get('dotchess-cleared', []));
+tournament = store.get('dotchess-tournament', null);
+
+// ---------- 소리 (음성은 공용 TW_TTS 만 쓴다) ----------
+function speak(t) { if (soundOn && t && window.TW_TTS) window.TW_TTS.speak(t); }
+const TUNES = { tick: [[660, 0.04]], move: [[523, 0.08]], capture: [[523, 0.07], [784, 0.12]], check: [[880, 0.09], [660, 0.14]],
+  win: [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.28]], lose: [[392, 0.14], [330, 0.24]], draw: [[523, 0.12], [523, 0.2]] };
+function playSound(name) {
+  if (!soundOn || !audio || !TUNES[name]) return;
+  let t = audio.currentTime;
+  for (const [freq, dur] of TUNES[name]) {
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = 'triangle'; osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.16, t); gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain).connect(audio.destination); osc.start(t); osc.stop(t + dur);
+    t += dur * 0.9;
+  }
+}
+const wakeAudio = () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {} };
+
+// ---------- 점 그림 ----------
+function glyphSvg(rows, cls = '') {
+  let dots = '';
+  rows.forEach((line, y) => [...line].forEach((ch, x) => { if (ch === '#') dots += `<circle cx="${x + 0.5}" cy="${y + 0.5}" r="0.42"/>`; }));
+  return `<svg viewBox="0 0 7 7" class="glyph ${cls}" aria-hidden="true">${dots}</svg>`;
+}
+const SCENE_W = 76, SCENE_H = 46;
+const WINDOWS = [[36, 34, 4, 6], [16, 24, 2, 3], [58, 24, 2, 3], [30, 18, 2, 3], [44, 18, 2, 3], [37, 12, 2, 3], [37, 3, 2, 2]]; // 배운 말 여섯 + 컴퓨터에게 이기면 꼭대기
+const LIT_KEYS = [...LESSONS.map((l) => l.id), 'cpu'];
+function castleDot(x, y) {
+  const tower = (x0, x1, top) => x >= x0 && x <= x1 && y >= top && (y > top + 1 || (x - x0) % 2 === 0);
+  const roof = (cx, top, h) => y < top && y >= top - h && Math.abs(x - cx) <= (y - (top - h)) * 0.8;
+  if (y >= 40) return false;
+  return tower(12, 21, 20) || tower(54, 63, 20) || tower(27, 48, 13) || tower(21, 54, 28) || roof(16.5, 20, 6) || roof(58.5, 20, 6) || roof(37.5, 13, 7);
+}
+const skyStars = Array.from({ length: 46 }, (_, i) => ({ x: (i * 37 + 11) % SCENE_W, y: (i * 17 + 3) % 22, p: (i * 1.7) % 6.28 }));
+let raf = 0;
+function drawCastle(t = 0) {
+  const cv = $('castle'), g = cv.getContext('2d'), s = cv.width / SCENE_W;
+  g.clearRect(0, 0, cv.width, cv.height);
+  const dot = (x, y, r, color, glow = 0) => { g.shadowBlur = glow; g.shadowColor = color; g.fillStyle = color; g.beginPath(); g.arc((x + 0.5) * s, (y + 0.5) * s, r * s, 0, 7); g.fill(); };
+  for (const st of skyStars) if (!castleDot(st.x, st.y)) { g.globalAlpha = 0.35 + 0.5 * Math.abs(Math.sin(t / 900 + st.p)); dot(st.x, st.y, 0.16, '#F3F0E8'); }
+  g.globalAlpha = 1;
+  for (let y = 0; y < SCENE_H; y++) for (let x = 0; x < SCENE_W; x++) {
+    if (y >= 40) { if ((x + y) % 2 === 0) dot(x, y, 0.2, '#202A49'); } else if (castleDot(x, y)) dot(x, y, 0.36, '#3A466F');
+  }
+  WINDOWS.forEach(([wx, wy, w, h], i) => {
+    const lit = cleared.has(LIT_KEYS[i]);
+    g.globalAlpha = lit ? 0.85 + 0.15 * Math.sin(t / 300 + i) : 1;
+    for (let y = wy; y < wy + h; y++) for (let x = wx; x < wx + w; x++) dot(x, y, 0.4, lit ? '#F5E4B5' : '#0D1228', lit ? 9 : 0);
+  });
+  g.globalAlpha = 1; g.shadowBlur = 0;
+  if (screen === 'menu' && !matchMedia('(prefers-reduced-motion: reduce)').matches) raf = requestAnimationFrame(drawCastle);
+}
+
+// ---------- 메뉴 화면 ----------
+// 목록 한 줄 = { glyph, en, title, desc, lit, act }. 모든 메뉴가 같은 모양이라 조작도 같다.
+const TITLES = { menu: '메뉴', lessons: '말 배우기', cpu: '컴퓨터와 한 판', tsetup: '대회 준비', tboard: '대회' };
+const PARENT = { lessons: 'menu', cpu: 'menu', tsetup: 'menu', tboard: 'menu' };
+
+function buildItems() {
+  if (screen === 'menu') return [
+    { glyph: GLYPHS.p, en: 'LEARN', title: '말 배우기', desc: '말 여섯 가지를 하나씩 배워요.', act: () => open('lessons') },
+    { glyph: GLYPHS.k, en: 'PLAY', title: '컴퓨터와 한 판', desc: '혼자서 컴퓨터와 둬요.', act: () => open('cpu') },
+    { glyph: GLYPHS.two, en: 'DUEL', title: '둘이 한 판', desc: '닷패드 2대로 친구와 둬요.', act: () => startGame({ kind: 'pvp', names: ['1P', '2P'] }) },
+    { glyph: GLYPHS.cup, en: 'TOURNAMENT', title: '대회', desc: tournament ? '하던 대회를 이어서 해요.' : '여럿이 서로 한 번씩 겨뤄요.', act: () => open(tournament ? 'tboard' : 'tsetup') },
+  ];
+  if (screen === 'lessons') return LESSONS.map((l, i) => ({ glyph: GLYPHS[l.piece], en: 'LESSON ' + ROMAN[i], title: l.title, desc: l.goal, lit: cleared.has(l.id),
+    act: () => startGame({ kind: 'lesson', lesson: l.id }) }));
+  if (screen === 'cpu') return [1, 2, 3].map((level) => ({ glyph: GLYPHS.k, en: 'LEVEL ' + ROMAN[level - 1], title: LEVELS[level], desc: ['처음이라면 여기서.', '조금 익숙해졌다면.', '컴퓨터가 더 멀리 내다봐요.'][level - 1],
+    act: () => startGame({ kind: 'cpu', level }) }));
+  if (screen === 'tsetup') return [
+    { glyph: GLYPHS.two, en: 'PLAYERS', title: `선수 ${setup.count}명`, desc: 'F1을 누를 때마다 한 명씩 늘어요(2~8명).', act: () => { setup.count = setup.count >= 8 ? 2 : setup.count + 1; refresh(true); } },
+    { glyph: GLYPHS.lamp, en: 'MOVES', title: setup.limit ? `한 사람 ${setup.limit}수` : '수 제한 없음', desc: '수를 다 두면 남은 말 점수로 가려요. F1로 바꿔요.', act: () => { setup.limit = LIMITS[(LIMITS.indexOf(setup.limit) + 1) % LIMITS.length]; refresh(true); } },
+    { glyph: GLYPHS.cup, en: 'START', title: '대회 시작', desc: `모두 ${setup.count * (setup.count - 1) / 2}경기를 해요.`, act: startTournament },
+  ];
+  // 대회 진행
+  const i = nextGame(tournament), g = tournament.games[i], total = tournament.games.length;
+  const list = [];
+  if (g) list.push({ glyph: GLYPHS.k, en: `GAME ${i + 1} / ${total}`, title: `${g.white} 대 ${g.black}`, desc: `흰 말 ${topic(g.white)} 1P 닷패드, 검은 말 ${topic(g.black)} 2P 닷패드. F1로 시작.`, act: () => startGame({ kind: 'pvp', names: [g.white, g.black], moveLimit: tournament.moveLimit, allowUndo: false, tgame: i }) });
+  list.push({ glyph: GLYPHS.cup, en: 'RANKING', title: g ? '순위 듣기' : `우승 ${standings(tournament).filter((r) => r.rank === 1).map((r) => r.name).join(', ')}`, desc: rankingText(3), lit: !g, act: () => speak(rankingText()) });
+  list.push({ glyph: GLYPHS.lamp, en: 'NEW', title: '새 대회', desc: g ? '지금 대회를 그만두고 새로 준비해요. F1을 두 번.' : '새 대회를 준비해요.', act: () => {
+    if (g && Date.now() > quitArmed) { quitArmed = Date.now() + 4000; speak('지금 대회를 그만둘까요? 그만두려면 F1을 한 번 더.'); return; }
+    tournament = null; store.set('dotchess-tournament', null); open('tsetup');
+  } });
+  return list;
+}
+function rankingText(top = 99) {
+  return standings(tournament).slice(0, top).map((r) => `${r.rank}위 ${r.name} ${r.points}점`).join(', ') + '.';
+}
+// 이름 뒤 조사(은/는): 받침이 있으면 «은». 숫자·영문으로 끝나는 이름도 읽는 소리에 맞춘다.
+function topic(name) {
+  const ch = name.trim().slice(-1), code = ch.charCodeAt(0);
+  const final = code >= 0xAC00 && code <= 0xD7A3 ? (code - 0xAC00) % 28 !== 0 : '013678'.includes(ch) || /[lmnr]/i.test(ch);
+  return name + (final ? '은' : '는');
+}
+const itemLabel = (it) => `${it.title}. ${it.desc}`;
+
+function open(next, quiet) {
+  screen = next; idx = 0; session = null; game = null;
+  $('scene-menu').hidden = false; $('scene-play').hidden = true; $('result').hidden = true; hideIntro();
+  for (const id of ['help', 'read', 'undo', 'primary', 'pinToggle']) $(id).hidden = true;
+  $('menuBtn').hidden = next === 'menu';
+  $('pinwrap').classList.remove('show');
+  $('titleArt').hidden = next !== 'menu';
+  cancelAnimationFrame(raf);
+  if (next === 'menu') drawCastle(0);
+  if (next === 'lessons') { const firstDark = LESSONS.findIndex((l) => !cleared.has(l.id)); idx = firstDark < 0 ? 0 : firstDark; }
+  refresh();
+  if (!quiet) speak(`${next === 'menu' ? '닷 체스. ' : ''}${TITLES[next]}. 패닝으로 고르고 F1. ${itemLabel(items[idx])}`);
+}
+
+function refresh(say) {
+  items = buildItems();
+  idx = Math.min(idx, items.length - 1);
+  $('menuTitle').textContent = `${TITLES[screen]} · 방향키로 고르고 Enter`;
+  $('list').innerHTML = items.map((it, i) => `<li><button type="button" class="node ${it.lit ? 'lit' : ''} ${i === idx ? 'cursor' : ''}" data-i="${i}" aria-label="${itemLabel(it)}">
+      <span class="lantern">${glyphSvg(it.glyph)}</span>
+      <span class="card"><small>${it.en}</small><b class="${screen === 'tboard' ? 'plain' : ''}">${it.title}</b><span>${it.desc}</span></span></button></li>`).join('');
+  const el = $('list').children[idx];
+  if (el && screen !== 'menu') el.scrollIntoView({ block: 'nearest' });
+  renderSetup(); renderStandings();
+  if (say) speak(itemLabel(items[idx]));
+}
+function listMove(step) { idx = (idx + step + items.length) % items.length; playSound('tick'); refresh(true); }
+
+function renderSetup() {
+  const el = $('setup');
+  el.hidden = screen !== 'tsetup';
+  if (el.hidden) return;
+  while (setup.names.length < 8) setup.names.push(`선수 ${setup.names.length + 1}`);
+  if (el.children.length !== setup.count) {
+    el.innerHTML = Array.from({ length: setup.count }, (_, i) => `<label>선수 ${i + 1}<input type="text" id="name${i}" maxlength="8" autocomplete="off" value="${setup.names[i].replace(/"/g, '')}"></label>`).join('');
+  }
+}
+function renderStandings() {
+  $('standingsWrap').hidden = screen !== 'tboard';
+  if (screen !== 'tboard') return;
+  $('standings').innerHTML = '<caption>순위표 (이기면 1점, 비기면 0.5점)</caption><tr><th>순위</th><th>이름</th><th>경기</th><th>승</th><th>무</th><th>패</th><th>점수</th></tr>'
+    + standings(tournament).map((r) => `<tr><td>${r.rank}</td><th scope="row">${r.name}</th><td>${r.played}</td><td>${r.win}</td><td>${r.draw}</td><td>${r.loss}</td><td>${r.points}</td></tr>`).join('');
+}
+function startTournament() {
+  const names = [];
+  for (let i = 0; i < setup.count; i++) {
+    let name = (setup.names[i] || '').trim() || `선수 ${i + 1}`;
+    while (names.includes(name)) name += '2';          // 같은 이름이 있으면 구별되게
+    names.push(name);
+  }
+  tournament = createTournament(names, setup.limit);
+  store.set('dotchess-tournament', tournament);
+  open('tboard');
+}
+
+// ---------- 게임 화면 ----------
+$('rowLabels').innerHTML = [8, 7, 6, 5, 4, 3, 2, 1].map((n) => `<span>${n}</span>`).join('');
+$('colLabels').innerHTML = [...'abcdefgh'].map((c) => `<span>${c}</span>`).join('');
+
+function setStatus(text, doSpeak) {
+  $('statusText').textContent = text;
+  if (doSpeak !== false) speak(text);
+}
+
+function startGame(cfg, snap) {
+  // 둘이 하는 판: 닷패드가 2대 이상 붙어 있는데 아직 배정하지 않았으면 먼저 배정 창
+  if (cfg.kind === 'pvp' && !snap && !assigned.length && pads.devices().length >= 2) { openAssign(cfg); return; }
+  game = cfg; screen = 'play'; prevBoard = null; notice = {}; resultDone = false; quitArmed = 0;
+  $('scene-menu').hidden = true; $('scene-play').hidden = false; $('result').hidden = true;
+  cancelAnimationFrame(raf);
+  for (const id of ['help', 'read', 'pinToggle', 'menuBtn']) $(id).hidden = false;
+  $('undo').hidden = cfg.allowUndo === false;
+  $('primary').hidden = cfg.tgame !== undefined;
+  session = snap ? Session.restore(snap, { onOutput }) : new Session({ ...cfg, onOutput });
+  buildPins();
+  showPins(!pads.connected);   // 닷패드가 없으면 화면의 핀 미리보기로 해 볼 수 있게
+  if (snap) { session.handle('P1', 'STATUS'); return; }
+  showIntro(cfg);
+  if (cfg.kind === 'pvp' && assigned.length) {
+    // 자리 확인: 각 닷패드 점자 줄에 1P / 2P 만 2초
+    tagUntil = Date.now() + 2200;
+    renderBoard(); renderHud(); pushPads();
+    setStatus(`흰 말 ${topic(cfg.names[0])} 1P 닷패드, 검은 말 ${topic(cfg.names[1])} 2P 닷패드. 점자 줄에서 확인하세요.`);
+    setTimeout(() => { tagUntil = 0; if (session && game === cfg) session.start(); }, 2300);
+  } else {
+    if (cfg.kind === 'pvp' && !pads.devices().length) speak('닷패드 2대가 없어서 화면의 핀 미리보기 두 개로 해요.');
+    session.start();
+  }
+}
+
+function onOutput(out) {
+  if (out.say) setStatus(out.say);
+  if (out.sound) { playSound(out.sound); notice = {}; }
+  if (out.notice) { notice[out.notice] = Date.now() + 1800; setTimeout(pushPads, 1850); }
+  renderBoard(); renderHud(); pushPads();
+  const st = session.status();
+  if (st.over && !resultDone) finish(st);
+}
+
+function renderBoard() {
+  const board = session.state.board, last = session.lastMove;
+  const mover = session.currentMover(), s1 = session.seat('P1'), s2 = session.seat('P2');
+  const targets = mover && mover.phase !== 'pick' ? mover.targets : [];
+  let html = '';
+  for (let sq = 0; sq < 64; sq++) {
+    const p = board[sq], cls = ['cell'];
+    if (((sq >> 3) + (sq & 7)) % 2 === 0) cls.push('light');
+    if (last && (last.from === sq || last.to === sq)) cls.push('last');
+    if (s1.focus === sq) cls.push('f1', mover === s1 ? 'turn1' : '');
+    if (s2 && s2.focus === sq) cls.push('f2', mover === s2 ? 'turn2' : '');
+    if (targets.includes(sq) && !p) cls.push('target');
+    if (prevBoard && last && last.to === sq && prevBoard[sq] !== p) { cls.push('arrive'); if (prevBoard[sq]) cls.push('burst'); }
+    let inner = '';
+    if (p) inner = session.collect && sideOf(p) === 'b' ? glyphSvg(GLYPHS.star, 'star') : glyphSvg(GLYPHS[p.toLowerCase()], sideOf(p));
+    html += `<button type="button" class="${cls.join(' ')}" data-sq="${sq}" tabindex="-1" aria-label="${session._describe(sq)}">${inner}</button>`;
+  }
+  $('board').innerHTML = html;
+  prevBoard = board.slice();
+}
+
+function gameTitle() {
+  if (game.kind === 'lesson') return `${session.lesson.title} 배우기`;
+  if (game.kind === 'cpu') return `컴퓨터 · ${LEVELS[session.level]}`;
+  return `${session.names[0]} 대 ${session.names[1]}`;
+}
+function renderHud() {
+  const st = session.status(), parts = [`<span class="chapter ${game.kind === 'pvp' ? 'plain' : ''}">${gameTitle()}</span>`];
+  if (session.collect) {
+    const total = (session.lesson.fen.split(' ')[0].match(/p/g) || []).length, left = session.state.board.filter((p) => p === 'p').length;
+    parts.push(`<span class="chip goal">별 ${'●'.repeat(total - left)}${'○'.repeat(left)}</span>`);
+  } else if (session.state.variant === 'standard') {
+    const m = session.material();
+    parts.push(`<span class="chip goal">점수 ${m.w} : ${m.b}</span>`);
+  }
+  const n = session.movesBy('w');
+  parts.push(`<span class="chip">${session.moveLimit ? `${n} / ${session.moveLimit}수` : `${n}수`}</span>`);
+  if (st.check && !st.over) parts.push('<span class="chip check">체크!</span>');
+  $('hud').innerHTML = parts.join('<span class="hud-sep">·</span>');
+  const mover = session.currentMover();
+  $('status').dataset.turn = mover ? 'p' + mover.no : 'none';
+  $('status').dataset.over = st.over ? '1' : '0';
+}
+
+// 장 소개: 영화의 여는 자막처럼 잠깐 떴다가 사라진다. 조작과 음성은 막지 않는다.
+let introTimer = 0;
+function showIntro(cfg) {
+  const lesson = cfg.kind === 'lesson' ? lessonById(cfg.lesson) : null;
+  const en = lesson ? 'LESSON ' + ROMAN[LESSONS.indexOf(lesson)] : cfg.tgame !== undefined ? `GAME ${cfg.tgame + 1} / ${tournament.games.length}` : cfg.kind === 'cpu' ? 'VS COMPUTER' : 'MATCH';
+  const ko = lesson ? lesson.title : cfg.kind === 'cpu' ? LEVELS[cfg.level] : `${cfg.names[0]} 대 ${cfg.names[1]}`;
+  const body = lesson ? lesson.goal : cfg.kind === 'cpu' ? '내가 흰 말이에요.' : `흰 말 ${cfg.names[0]} · 검은 말 ${cfg.names[1]}`;
+  const el = $('intro');
+  el.innerHTML = `<div class="lantern">${glyphSvg(lesson ? GLYPHS[lesson.piece] : cfg.tgame !== undefined ? GLYPHS.cup : GLYPHS.k)}</div><div class="intro-en">${en}</div><p class="intro-ko ${cfg.kind === 'pvp' ? 'plain' : ''}">${ko}</p><p class="intro-body">${body}</p>`;
+  el.hidden = true; void el.offsetWidth; el.hidden = false;
+  clearTimeout(introTimer);
+  introTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+const hideIntro = () => { clearTimeout(introTimer); $('intro').hidden = true; };
+
+// 자리마다 핀 화면·점자 줄을 만들어 미리보기와 닷패드에 낸다
+function pushPads() {
+  if (!session) return;
+  const now = Date.now();
+  for (const seat of session.seats) {
+    const r = session.render(seat, { tagOnly: now < tagUntil, notice: (notice[seat.id] || 0) > now });
+    drawPin(seat.no, r);
+    const a = assigned.find((x) => x.no === seat.no);
+    if (session.seats.length === 2 && a) pads.showTo(a.address, r.hex, r.textHex);
+    else if (seat.no === 1) pads.showAll(r.hex, r.textHex);
+  }
+}
+function buildPins() {
+  const two = session.seats.length === 2;
+  const keys = [['PREV', '◀', '', '이전'], ['MAIN', 'F1', 'main', '정하기'], ['NEXT', '▶', '', '다음'], ['BACK', 'F2', '', '뒤로'], ['STATUS', 'F3', '', '지금 어떤지'], ['BOARD', 'F4', '', '판 전체']];
+  $('pinwrap').innerHTML = session.seats.map(({ no }) => `<div class="pinpad" data-no="${no}">
+      <canvas id="pin${no}" width="${PAD_W * 6}" height="${PAD_H * 6}" aria-hidden="true"></canvas>
+      <div class="line" id="pinLine${no}"></div>
+      <div class="padkeys">${keys.map(([cmd, label, cls, name]) => `<button type="button" class="${cls}" data-seat="P${no}" data-cmd="${cmd}" aria-label="${two ? no + 'P ' : ''}닷패드 ${name} 키">${label}</button>`).join('')}</div>
+      <div class="cap">${two ? no + 'P ' : ''}실제 핀 출력 (60×40)</div></div>`).join('');
+}
+function drawPin(no, r) {
+  const cv = $('pin' + no);
+  if (!cv || !$('pinwrap').classList.contains('show')) return;
+  const g = cv.getContext('2d'), frame = fromDtmsHex(r.hex), gap = cv.width / PAD_W;
+  g.clearRect(0, 0, cv.width, cv.height);
+  for (let y = 0; y < PAD_H; y++) for (let x = 0; x < PAD_W; x++) {
+    const up = frame[y * PAD_W + x];
+    g.fillStyle = up ? '#211d16' : '#d9d3c6';
+    g.beginPath(); g.arc(x * gap + gap / 2, y * gap + gap / 2, up ? gap * 0.36 : gap * 0.13, 0, 7); g.fill();
+  }
+  $('pinLine' + no).textContent = r.line || '\u00a0';
+}
+function showPins(on) {
+  $('pinwrap').classList.toggle('show', on);
+  $('pinToggle').setAttribute('aria-pressed', String(on));
+  if (on) pushPads();
+}
+
+// 판이 끝났을 때: 기록하고 결과 창을 띄운다
+function finish(st) {
+  resultDone = true;
+  const won = session.won(st);
+  if (game.kind === 'lesson' && won) cleared.add(game.lesson);
+  if (game.kind === 'cpu' && won) cleared.add('cpu');
+  store.set('dotchess-cleared', [...cleared]);
+  if (game.tgame !== undefined) {
+    const m = session.material();
+    record(tournament, game.tgame, st.winner || 'd', st.reason === 'limit' ? `${m.w}:${m.b}` : st.reason);
+    store.set('dotchess-tournament', tournament);
+  }
+  const solo = session.solo;
+  $('resultIcon').innerHTML = glyphSvg(game.tgame !== undefined ? GLYPHS.cup : game.kind === 'lesson' ? GLYPHS[session.lesson.piece] : GLYPHS.k);
+  $('resultEn').textContent = !st.winner ? 'DRAW' : solo ? (won ? (game.kind === 'lesson' ? 'CLEAR' : 'VICTORY') : 'TRY AGAIN') : 'VICTORY';
+  $('resultTitle').textContent = !st.winner ? '비겼어요' : solo ? (won ? (game.kind === 'lesson' ? '성공!' : '내가 이겼어요!') : (game.kind === 'lesson' ? '막혔어요' : '컴퓨터가 이겼어요')) : `${session.names[st.winner === 'w' ? 0 : 1]} 승리!`;
+  const m = session.material();
+  $('resultText').textContent = game.kind === 'lesson' ? `${session.movesBy('w')}수` : st.reason === 'checkmate' ? '체크메이트' : st.reason === 'limit' ? `수를 다 뒀어요 · 점수 ${m.w} : ${m.b}` : `점수 ${m.w} : ${m.b}`;
+  $('resultTitle').classList.toggle('plain', game.kind === 'pvp');
+  $('resultAgain').hidden = game.tgame !== undefined;
+  $('resultNext').textContent = game.tgame !== undefined ? '대진표로' : game.kind === 'lesson' && won ? '다음' : game.kind === 'pvp' ? '색 바꿔 한 판 더' : '한 판 더';
+  $('result').hidden = false;
+  $('resultNext').focus();
+}
+// 판이 끝난 뒤 F1·Enter
+function advance() {
+  if (game.tgame !== undefined) { open('tboard'); return; }
+  if (game.kind === 'lesson') {
+    const i = LESSONS.findIndex((l) => l.id === game.lesson);
+    if (!session.won()) startGame(game);
+    else if (LESSONS[i + 1]) startGame({ kind: 'lesson', lesson: LESSONS[i + 1].id });
+    else open('menu');
+    return;
+  }
+  startGame(game.kind === 'pvp' ? { ...game, names: [game.names[1], game.names[0]] } : game);
+}
+function leaveGame() {
+  if (game && game.tgame !== undefined && !resultDone && Date.now() > quitArmed) {
+    quitArmed = Date.now() + 4000;
+    setStatus('대회 경기 중이에요. 그만두려면 메뉴를 한 번 더 누르세요. 이 경기는 처음부터 다시 둬요.');
+    return;
+  }
+  open(game && game.tgame !== undefined ? 'tboard' : game && game.kind === 'lesson' ? 'lessons' : 'menu');
+}
+
+// ---------- 명령 (키보드 · 화면 단추 · 닷패드 키가 모두 여기로) ----------
+function command(cmd, seatId) {
+  wakeAudio(); hideIntro();
+  if (!$('assign').hidden) return;
+  if (screen !== 'play') {
+    if (cmd === 'PREV') listMove(-1);
+    else if (cmd === 'NEXT') listMove(1);
+    else if (cmd === 'MAIN') items[idx].act();
+    else if (cmd === 'BACK') { if (PARENT[screen]) open(PARENT[screen]); else speak('메뉴예요. 패닝으로 고르고 F1.'); }
+    else if (cmd === 'BOARD' && screen === 'tboard') speak(rankingText());
+    else if (cmd === 'STATUS' || cmd === 'HELP' || cmd === 'BOARD') speak(`${TITLES[screen]}. ${items.length}개 가운데 ${idx + 1}번. ${itemLabel(items[idx])} 패닝으로 고르고 F1, F2는 뒤로.`);
+    return;
+  }
+  if (Date.now() < tagUntil) return; // 자리 확인 중
+  if (cmd === 'NEW') { if (game.tgame !== undefined) speak('대회 경기는 다시 시작할 수 없어요.'); else startGame(game); return; }
+  if (session.status().over && cmd === 'MAIN') { advance(); return; }
+  if (!$('result').hidden) $('result').hidden = true;
+  session.handle(seatId || (session.currentMover() || session.seats[0]).id, cmd); // 키보드·마우스는 지금 차례인 사람 몫
+}
+
+const pads = createPads({
+  onCommand(cmd, address) {
+    document.body.classList.add('kbd');
+    if (screen === 'play' && session.seats.length === 2 && assigned.length) {
+      const a = assigned.find((x) => x.address === address);
+      if (a) command(cmd, 'P' + a.no);       // 배정되지 않은 닷패드의 키는 받지 않는다
+    } else command(cmd, screen === 'play' ? 'P1' : null);
+  },
+  onState(state) {
+    const on = state === 'connected' || state === 'ready';
+    $('dpBtn').dataset.on = on ? '1' : '0';
+    $('dpLbl').textContent = on ? '닷패드 연결됨' : state === 'waiting' ? '닷패드 기다리는 중' : '닷패드 연결';
+    if (state === 'connected') speak('닷패드가 연결됐어요. 패닝으로 고르고 F1.');
+    if (state === 'waiting') speak('Dot Tunes에서 닷패드를 기다리는 중이에요.');
+    if (state === 'ready') pushPads();
+  },
+  onDevices(devs) {
+    if (!assigned.length || !session || session.seats.length !== 2) return;
+    const allIn = assigned.every((a) => devs.some((d) => d.address === a.address));
+    if (!allIn && !session.paused) {
+      session.paused = true;
+      const gone = assigned.filter((a) => !devs.some((d) => d.address === a.address)).map((a) => a.no + 'P').join(', ');
+      setStatus(`잠깐 멈췄어요. ${gone} 닷패드를 기다리는 중이에요.`); pushPads();
+    } else if (allIn && session.paused) {
+      session.paused = false;
+      setStatus('닷패드가 다시 연결됐어요. 이어서 해요.'); pushPads();
+    }
+  },
+});
+
+// ---------- 닷패드 배정 창 (틱택토·배틀십과 같은 흐름) ----------
+const devLabel = (d) => d.alias || d.name || d.address;
+let assignBack = null, assignThen = null;
+function openAssign(cfg) {
+  const devs = pads.devices();
+  const opts = devs.map((d) => `<option value="${String(d.address).replace(/"/g, '')}">${devLabel(d).replace(/[<&]/g, '')}</option>`).join('');
+  $('asP1').innerHTML = opts; $('asP2').innerHTML = opts;
+  $('asP1').value = devs[0].address; $('asP2').value = devs[1].address; $('asErr').textContent = '';
+  assignBack = document.activeElement; assignThen = cfg; $('assign').hidden = false;
+  speak(devs.length > 2 ? `닷패드가 ${devs.length}대예요. 1P와 2P를 맡을 닷패드를 골라 주세요.` : `1P는 ${devLabel(devs[0])}, 2P는 ${devLabel(devs[1])}. 바꾸려면 1P·2P 바꾸기를 누르세요.`);
+  setTimeout(() => { try { $('asStart').focus(); } catch (e) {} }, 30);
+}
+function closeAssign() { $('assign').hidden = true; try { if (assignBack) assignBack.focus(); } catch (e) {} }
+function confirmAssign() {
+  const a1 = $('asP1').value, a2 = $('asP2').value;
+  if (!a1 || !a2 || a1 === a2) { $('asErr').textContent = '1P와 2P에 서로 다른 닷패드를 골라 주세요.'; speak($('asErr').textContent); return; }
+  const lab = (a) => { const d = pads.devices().find((x) => x.address === a); return d ? devLabel(d) : a; };
+  assigned = [{ no: 1, address: a1, label: lab(a1) }, { no: 2, address: a2, label: lab(a2) }];
+  closeAssign();
+  if (assignThen) startGame(assignThen);
+}
+
+// ---------- 입력 ----------
+$('list').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { wakeAudio(); idx = Number(b.dataset.i); items[idx].act(); } });
+$('list').addEventListener('focusin', (e) => { const b = e.target.closest('[data-i]'); if (b) idx = Number(b.dataset.i); });
+$('setup').addEventListener('input', (e) => { const m = /^name(\d)$/.exec(e.target.id); if (m) setup.names[Number(m[1])] = e.target.value; });
+$('primary').addEventListener('click', () => { wakeAudio(); startGame(game); });
+$('menuBtn').addEventListener('click', () => { if (screen === 'play') leaveGame(); else open(PARENT[screen] || 'menu'); });
+$('board').addEventListener('click', (e) => { const b = e.target.closest('[data-sq]'); if (b && session && Date.now() >= tagUntil) { wakeAudio(); hideIntro(); session.point(Number(b.dataset.sq)); } });
+$('pinwrap').addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b) command(b.dataset.cmd, b.dataset.seat); });
+$('help').addEventListener('click', () => command('HELP'));
+$('read').addEventListener('click', () => command('STATUS'));
+$('undo').addEventListener('click', () => command('UNDO'));
+$('pinToggle').addEventListener('click', () => showPins(!$('pinwrap').classList.contains('show')));
+$('dpBtn').addEventListener('click', async () => { const msg = await pads.connect(); if (msg) { if (screen === 'play') setStatus(msg); else speak(msg); } });
+$('sound').innerHTML = SVG_VOL;
+$('sound').addEventListener('click', () => {
+  soundOn = !soundOn; wakeAudio();
+  $('sound').setAttribute('aria-pressed', String(soundOn)); $('sound').innerHTML = soundOn ? SVG_VOL : SVG_VOL_OFF;
+  $('sound').setAttribute('aria-label', soundOn ? '음성 켜짐, 누르면 끔' : '음성 꺼짐, 누르면 켬');
+  if (soundOn) speak('음성을 켰어요.'); else if (window.TW_TTS) window.TW_TTS.stop();
+});
+$('asSwap').addEventListener('click', () => { const a = $('asP1').value; $('asP1').value = $('asP2').value; $('asP2').value = a; $('asErr').textContent = ''; speak(`1P는 ${$('asP1').selectedOptions[0].text}, 2P는 ${$('asP2').selectedOptions[0].text}.`); });
+$('asCancel').addEventListener('click', closeAssign);
+$('asStart').addEventListener('click', confirmAssign);
+$('assign').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { closeAssign(); e.preventDefault(); } });
+$('resultNext').addEventListener('click', advance);
+$('resultAgain').addEventListener('click', () => startGame(game));
+$('resultMenu').addEventListener('click', () => open(game.tgame !== undefined ? 'tboard' : 'menu'));
+
+// 키보드: 방향키 · Enter · F1~F4 만으로 모두 된다 (닷패드 키와 같은 자리). 그 밖의 글쇠는 덤.
+const KEYMAP = { ArrowLeft: 'PREV', ArrowUp: 'PREV', ArrowRight: 'NEXT', ArrowDown: 'NEXT', Enter: 'MAIN', ' ': 'MAIN',
+  F1: 'MAIN', F2: 'BACK', F3: 'STATUS', F4: 'BOARD', Escape: 'BACK', Backspace: 'BACK', h: 'HELP', '?': 'HELP', u: 'UNDO', n: 'NEW' };
+document.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const cmd = KEYMAP[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (!cmd) return;
+  const fkey = /^F\d$/.test(e.key);
+  if (e.target.matches && e.target.matches('input') && !fkey && e.key !== 'Enter') return;       // 이름을 적는 중
+  const onControl = e.target.closest && e.target.closest('select, .controls .btn, .assign .btn, .padkeys button');
+  if (onControl && !fkey) return;   // 단추에 초점이 있으면 그 단추의 기본 동작 (F1~F4 는 언제나 게임 키)
+  document.body.classList.add('kbd');
+  e.preventDefault();
+  command(cmd);
+});
+document.addEventListener('pointerdown', () => document.body.classList.remove('kbd'));
+
+// ---------- 시작 (새 판이 올라와도 하던 판을 이어 감) ----------
+function boot(saved = {}) {
+  if (saved.setup) setup = saved.setup;
+  if (saved.screen === 'play' && saved.snap && saved.game) startGame(saved.game, saved.snap);
+  else open(TITLES[saved.screen] && (saved.screen !== 'tboard' || tournament) ? saved.screen : 'menu', true);
+  pads.init();
+}
+const hot = window.claude?.hot;
+hot?.snapshot(() => ({ screen, setup, game, snap: screen === 'play' ? session?.snapshot() : null }));
+if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});
+window.getDotpadFrame = () => (session ? session.render(session.seats[0]).hex : ''); // 다른 닷 게임과 같은 점검용 함수
