@@ -186,3 +186,10 @@ select:focus-visible,.btn:focus-visible{outline:3px solid var(--cursor);outline-
 .intro > *{animation:introRise .9s ease-out both;} .intro-ko{animation-delay:.25s;} .intro-body{animation-delay:.6s;}
 
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none!important;animation:none!important;}}
+
+/* 닷패드 독립 조작: 확대 촉각 학습판과 게임 메뉴 */
+#lessonVisual{display:block;max-width:min(360px,90vw);max-height:32vh;width:auto;height:auto;background:#eee9df;border:6px solid #e8dfce;border-radius:12px;object-fit:contain;}
+#lessonVisual[hidden]{display:none;}
+.action-list{display:grid;gap:8px;} .action-list .btn{justify-content:flex-start;}
+.cell.selected-origin{box-shadow:inset 0 0 0 2px #d0a957;}
+.cell.capture-target{outline:2px dashed #d0a957;outline-offset:-5px;}

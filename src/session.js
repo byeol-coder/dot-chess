@@ -5,20 +5,20 @@
 //   'cpu'    컴퓨터와    : 혼자(흰 말). 컴퓨터가 검은 말.
 //   'pvp'    둘이        : 닷패드 2대. 1P = 흰 말, 2P = 검은 말. 대회 경기도 이것(수 제한·무르기 없음).
 //
-// 닷패드 키는 네 가지만 익히면 된다
-//   패닝 좌·우 PREV/NEXT : 넘기기        F1 MAIN : 정하기        F2 BACK : 뒤로(고른 말 내려놓기)
-//   F3 STATUS : 지금 어떤지 듣기         F4 BOARD : 판 전체 듣기         패닝 동시 HELP : 방법 듣기
+// 닷패드 기본 6키: 좌·우 패닝, F3 위, F4 아래, F1 선택/확정, F2 취소/게임 메뉴.
+// PREV/NEXT는 보조 순차 선택, STATUS·BOARD·HELP는 게임 메뉴에서도 접근할 수 있다.
 // 음성은 다른 닷 게임처럼 스피커 하나로 함께 듣는다(체스에는 숨길 정보가 없다). 문구는 짧게.
 import { parseFen, toFen, legalMoves, makeMove, status, positionKey, sqName, sideOf, START_FEN } from './chess.js';
-import { renderFrame, toDtmsHex, viewPos } from './tactile.js';
+import { renderFrame, toDtmsHex, viewPos, fromViewPos } from './tactile.js';
 import { chooseMove } from './ai.js';
 import { lessonById } from './lessons.js';
-import { BR, coord, letter, toHex } from './braille.js';
+import { BR, coord, letter, toHex, latin, br } from './braille.js';
 
 const PIECE = { p: '폰', n: '나이트', b: '비숍', r: '룩', q: '퀸', k: '킹' };
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const PROMO = ['q', 'r', 'b', 'n'];
 const TURN_BOUND = new Set(['PREV', 'NEXT', 'MAIN', 'BACK']);
+const DIRECTIONS = { LEFT: [-1,0], RIGHT: [1,0], UP: [0,-1], DOWN: [0,1] };
 
 export class Session {
   constructor(opts = {}) {
@@ -35,7 +35,7 @@ export class Session {
     const two = this.kind === 'pvp';
     this.names = two ? (opts.names || ['1P', '2P']) : ['나'];
     this.seats = (two ? ['w', 'b'] : ['w']).map((side, i) => ({ no: i + 1, id: 'P' + (i + 1), side, name: this.names[i], phase: 'pick', focus: 0, from: -1, targets: [], promoIdx: 0 }));
-    for (const s of this.seats) s.focus = this._pickList(s)[0] ?? 0;
+    for (const s of this.seats) { const list=this._pickList(s); s.focus=(s.side!==this.state.turn ? list.find(i=>this.state.board[i]?.toLowerCase()==='p') : undefined) ?? list[0] ?? 0; }
     this._say = []; this._sfx = null; this._notice = null;
   }
 
@@ -72,7 +72,7 @@ export class Session {
 
   // ---------- 시작 안내 ----------
   start() {
-    const how = '패닝으로 말을 고르고 F1.';
+    const how = '왼쪽·오른쪽 패닝, F3 위, F4 아래로 탐색하고 F1로 말을 정해요. F2는 취소 또는 게임 메뉴.';
     if (this.kind === 'lesson') this._tell(`${this.lesson.title} 배우기. ${this.lesson.rule} ${this.lesson.goal} ${how}`);
     else if (this.kind === 'cpu') this._tell(`컴퓨터와 한 판. 내가 흰 말이에요. ${how}`);
     else this._tell(`${this.names[0]} 흰 말, ${this.names[1]} 검은 말.${this.moveLimit ? ` 한 사람 ${this.moveLimit}수까지.` : ''} ${this.names[0]} 차례.`);
@@ -86,8 +86,19 @@ export class Session {
     const st = this.status();
     if (cmd === 'STATUS') { this._tell(this._statusText(seat, st)); return this._flush(); }
     if (cmd === 'BOARD') { this._tell(this._boardText()); return this._flush(); }
-    if (cmd === 'HELP') { this._tell(`${this.lesson ? this.lesson.rule + ' ' : ''}패닝으로 말을 고르고 F1. 갈 칸도 패닝으로 고르고 F1. F2 뒤로, F3 지금 어떤지, F4 판 전체.`); return this._flush(); }
+    if (cmd === 'HELP') { this._tell(`${this.lesson ? this.lesson.rule + ' ' : ''}패닝 좌우, F3 위, F4 아래로 탐색. F1로 선택하고 이동해요. F2는 취소 또는 게임 메뉴. 양쪽 패닝은 현황 안내.`); return this._flush(); }
     if (cmd === 'UNDO') return this._undo();
+    // 상대 차례라도 자기 판을 탐색할 수 있다. 말 선택/이동은 자기 차례에만 가능.
+    if (DIRECTIONS[cmd]) {
+      if (!this.paused && !st.over) this._step(seat, cmd);
+      return this._flush();
+    }
+    if (cmd === 'SELECT') { // 공간 탐색 F1. 기존 순차 NEXT/PREV 시험과 호환.
+      if (this.paused || st.over || this.currentMover() !== seat) {
+        if (this.currentMover() !== seat) this._notice = seat.id;
+      } else this._main(seat, true);
+      return this._flush();
+    }
     if (!TURN_BOUND.has(cmd)) return this._flush();
     if (this.paused) { this._tell('닷패드를 기다리는 중이에요.'); return this._flush(); }
     if (st.over) { this._tell(this._resultText(st)); return this._flush(); }
@@ -139,21 +150,31 @@ export class Session {
     else this._tell(`${this._describe(seat.focus)}, 갈 곳 ${this._targetsOf(seat.focus).length}`);
   }
 
+  _step(seat, cmd) {
+    if (seat.phase === 'promo') { this._cycle(seat, cmd === 'LEFT' || cmd === 'UP' ? -1 : 1); return; }
+    const {col,row}=viewPos(seat.side,seat.focus), [dx,dy]=DIRECTIONS[cmd];
+    const x=col+dx,y=row+dy;
+    if (x<0||x>7||y<0||y>7) { this._tell('판 끝이에요. ' + this._describe(seat.focus)); return; }
+    seat.focus=fromViewPos(seat.side,x,y);
+    if (seat.phase==='target') this._tell(seat.targets.includes(seat.focus) ? this._describeTarget(seat,seat.focus)+' 이동 가능' : this._describe(seat.focus)+' 이동 불가');
+    else this._tell(this._describe(seat.focus));
+  }
+
   _targetsOf(from) { return [...new Set(legalMoves(this.state).filter((m) => m.from === from).map((m) => m.to))]; }
 
-  _main(seat) {
+  _main(seat, spatial = false) {
     const moves = legalMoves(this.state);
     if (seat.phase === 'pick') {
       const targets = this._targetsOf(seat.focus);
-      if (targets.length === 0) { this._tell('이 말은 지금 갈 곳이 없어요.'); return; }
+      if (targets.length === 0) { this._tell(this._describe(seat.focus)+'. 지금 선택할 수 없어요.'); return; }
       seat.from = seat.focus;
       seat.targets = this._sorted(seat, targets);
       seat.phase = 'target';
-      seat.focus = seat.targets[0];
-      this._tell(`${PIECE[this.state.board[seat.from].toLowerCase()]} 들었어요. ${this._describeTarget(seat, seat.focus)}`);
+      if (!spatial) seat.focus = seat.targets[0];
+      this._tell(`${PIECE[this.state.board[seat.from].toLowerCase()]} 들었어요. ${spatial ? '이동할 칸으로 가서 F1.' : this._describeTarget(seat, seat.focus)}`);
     } else if (seat.phase === 'target') {
       const cands = moves.filter((m) => m.from === seat.from && m.to === seat.focus);
-      if (cands.length === 0) return;
+      if (cands.length === 0) { this._tell('이동할 수 없는 칸이에요. 다른 칸을 골라 주세요.'); return; }
       if (cands[0].promo) { seat.phase = 'promo'; seat.promoIdx = 0; this._tell('끝줄이에요. 패닝으로 바꿀 말을 고르고 F1. 퀸'); return; }
       this._play(seat, cands[0]);
     } else {
@@ -178,8 +199,7 @@ export class Session {
     const st = this.status();
     for (const s of this.seats) {
       s.phase = 'pick'; s.targets = []; s.from = -1;
-      if (this.currentMover() === s) s.focus = this._pickList(s)[0] ?? s.focus;
-      else if (s === seat) s.focus = move.to;
+      if (s === seat) s.focus = move.to; // 공간 탐색 위치 유지. 다른 자리의 커서는 독립적으로 유지.
     }
     if (st.over) this._tell(this._resultText(st));
     else {
@@ -287,7 +307,7 @@ export class Session {
     const mine = this.currentMover() === seat;
     const frame = renderFrame({
       board: this.state.board, side: seat.side, focus: seat.focus, collect: this.collect,
-      targets: seat.phase === 'pick' ? [] : seat.targets, myTurn: mine && !this.paused && !opts.tagOnly,
+      selected: seat.phase === 'pick' ? -1 : seat.from, targets: seat.phase === 'pick' ? [] : seat.targets, myTurn: mine && !this.paused && !opts.tagOnly,
     });
     const { cells, line } = this._braille(seat, mine, opts);
     return { hex: toDtmsHex(frame), textHex: toHex(cells), cells, line };
@@ -304,10 +324,14 @@ export class Session {
       const w = !st.winner ? 'draw' : st.winner === seat.side ? 'win' : 'lose';
       return { cells: [...tag, ...BR[w]], line: label + { win: '이김', lose: '짐', draw: '비김' }[w] };
     }
-    if (!mine) return { cells: [...tag, ...BR.theirTurn], line: `${label}상대 차례` };
     const name = sqName(seat.focus);
+    if (!mine) return { cells: [...tag, ...coord(name), 0, ...latin('wait')], line: `${label}상대 차례 · ${this._describe(seat.focus)}` };
     if (seat.phase === 'promo') return { cells: [...tag, ...coord(name), 0, ...letter(PROMO[seat.promoIdx])], line: `${label}${name} ${PROMO[seat.promoIdx]}` };
-    return { cells: [...tag, ...BR.myTurn, 0, ...coord(name)], line: `${label}내 차례 ${name}` };
+    const p=this.state.board[seat.focus], opponent=p&&sideOf(p)!==seat.side;
+    const glyph=p ? (this.collect&&opponent ? latin('star') : [...(opponent?br('6'):[]),...latin(p.toLowerCase())]) : latin('empty');
+    const flag=seat.phase==='target' ? (seat.targets.includes(seat.focus) ? (p?'take':'go') : 'no') : st.check?'ck':'';
+    const compact=[...tag,...coord(name),0,...glyph,...(flag?[0,...latin(flag)]:[])];
+    return { cells: compact.slice(0,20), line: `${label}내 차례 · ${this._describe(seat.focus)}${flag?' · '+(flag==='ck'?'체크':flag==='no'?'이동 불가':'이동 가능'):''}` };
   }
 
   _tell(text) { if (text) this._say.push(text); }

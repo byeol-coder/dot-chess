@@ -3,38 +3,36 @@
 //   2) 없으면 «닷패드 연결» 단추로 블루투스 직접 연결(DotPadSDK 3.0.5 — 개발 가이드의 공식 주소에서 불러온다).
 //   두 방식은 섞지 않는다. 2인(닷패드 2대)은 Dot Tunes 로만 된다 — 닷패드마다 sendTo(주소)로 따로 보낸다.
 //
-// 키 → 명령: 패닝 좌/우 PREV/NEXT(넘기기) · F1 MAIN(정하기) · F2 BACK(뒤로) · F3 STATUS · F4 BOARD · 패닝 동시 HELP · F1 길게 NEW
+// 기본 키 → 패닝 좌/우 LEFT/RIGHT · F1 SELECT · F2 BACK · F3 UP · F4 DOWN · 동시 패닝 STATUS. 길게 F1 BOARD / F2 GAME_MENU는 지원 시 보조 경로.
 
 import * as dtLink from '../dotpad-sdk/dot-tunes-link.js';
 
 // SDK 는 안에서 다른 파일을 불러오는 ES 모듈이라 index.html 에 넣지 않고 주소로 불러온다. 공식 주소가 안 되면 index.html 옆의 같은 이름 파일을 쓴다.
-const SDK_URLS = ['https://tactileworlds.com/DotPadSDK-3.0.5.js', new URL('./DotPadSDK-3.0.5.js', location.href).href];
+// 순수 매핑: 장비가 보고한 키에만 반응. LPF2 는 실제 지원될 때만 선택적으로 사용.
+export function padCommand(keyCode, dir, KeyCodes = {}) {
+  if (dir) return dir[0]<0?'UP':dir[0]>0?'DOWN':dir[1]<0?'LEFT':dir[1]>0?'RIGHT':null;
+  const map={PanningLeft:'LEFT',PanningRight:'RIGHT',KeyFunction1:'SELECT',KeyFunction2:'BACK',KeyFunction3:'UP',KeyFunction4:'DOWN',PanningAll:'STATUS',LPF1:'BOARD',LPF2:'GAME_MENU',MonarchSpace:'SELECT'};
+  if (keyCode == null) return null;
+  for(const [key,cmd] of Object.entries(map)) if(keyCode===key || (KeyCodes[key]!=null && keyCode===KeyCodes[key])) return cmd;
+  return null;
+}
 
 export function createPads({ onCommand, onState, onDevices }) {
+  const SDK_URLS = ['https://tactileworlds.com/DotPadSDK-3.0.5.js', new URL('./DotPadSDK-3.0.5.js', location.href).href];
   let sdk = null, directSdk = null, dtMod = null, scanner = null, KeyCodes = null, DataCodes = null;
   let connected = false, offDevices = null;
 
   const keyToCommand = (device, keyCode, detail) => {
     if (!KeyCodes) return null;
     const mk = dtMod && dtMod.monarchKey ? dtMod.monarchKey(device, keyCode, detail, KeyCodes) : { keyCode, dir: null };
-    if (mk.dir) return mk.dir[0] < 0 || mk.dir[1] < 0 ? 'PREV' : 'NEXT'; // 모나크 십자 키: 위·왼쪽 = 이전, 아래·오른쪽 = 다음
-    switch (mk.keyCode) {
-      case KeyCodes.PanningLeft: return 'PREV';
-      case KeyCodes.PanningRight: return 'NEXT';
-      case KeyCodes.KeyFunction1: case 'MonarchSpace': return 'MAIN';
-      case KeyCodes.KeyFunction2: return 'BACK';
-      case KeyCodes.KeyFunction3: return 'STATUS';
-      case KeyCodes.KeyFunction4: return 'BOARD';
-      case KeyCodes.PanningAll: return 'HELP';
-      case KeyCodes.LPF1: return 'NEW';
-      default: return null;
-    }
+    return padCommand(mk.keyCode, mk.dir, KeyCodes);
   };
 
   const padMsg = (device, code) => {
     if (code === DataCodes.Connected) {
       connected = true; onState('connected');
-      setTimeout(() => { try { sdk.displayAllDown(); } catch (e) {} setTimeout(() => onState('ready'), 300); }, 200);
+      if (sdk?.isDotTunes) onState('ready');
+      else setTimeout(() => { if (!connected) return; try { sdk.displayAllDown(); } catch (e) {} setTimeout(() => {if(connected)onState('ready');}, 300); }, 200);
     } else if (code === DataCodes.Disconnected) { connected = false; onState(sdk && sdk.isDotTunes ? 'waiting' : 'off'); }
   };
   const padKey = (device, keyCode, detail) => {
@@ -69,7 +67,7 @@ export function createPads({ onCommand, onState, onDevices }) {
           directSdk = new m.DotPadSDK(); sdk = directSdk; scanner = new m.DotPadScanner();
           sdk.setCallBack(padMsg, padKey);
         } else { // SDK 를 못 불러와도 Dot Tunes 로는 쓸 수 있게: Dot Tunes 는 키를 SDK 값(이름 그대로의 문자열)으로 넘긴다
-          KeyCodes = Object.fromEntries(['PanningLeft', 'PanningRight', 'PanningAll', 'KeyFunction1', 'KeyFunction2', 'KeyFunction3', 'KeyFunction4', 'LPF1'].map((k) => [k, k]));
+          KeyCodes = Object.fromEntries(['PanningLeft', 'PanningRight', 'PanningAll', 'KeyFunction1', 'KeyFunction2', 'KeyFunction3', 'KeyFunction4', 'LPF1','LPF2'].map((k) => [k, k]));
           DataCodes = { Connected: 'Connected', Disconnected: 'Disconnected' };
         }
         useDotTunes();
@@ -81,7 +79,9 @@ export function createPads({ onCommand, onState, onDevices }) {
     async connect() {
       if (sdk && sdk.isDotTunes) {
         if (connected) return 'Dot Tunes로 닷패드가 연결되어 있어요.';
-        if (await sdk.status() !== 'gone') return '닷패드를 기다리는 중이에요. Dot Tunes에서 닷패드를 연결해 주세요.';
+        const state = await sdk.refreshDevices();
+        if (state === 'ok') return 'Dot Tunes로 닷패드가 연결되어 있어요.';
+        if (state !== 'gone') return '닷패드를 기다리는 중이에요. Dot Tunes에서 닷패드를 연결해 주세요.';
         if (offDevices) { offDevices(); offDevices = null; }
         sdk.close(); sdk = directSdk; onState('off'); onDevices([]); // Dot Tunes 가 꺼졌으면 직접 연결로 돌아간다
       }

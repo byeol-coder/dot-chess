@@ -3,8 +3,18 @@
 // 칸 이름(coord)과 승급 글자(letter)만 이 게임에서 새로 적었다 → 점자 표기 검수 필요.
 export const br = (...cells) => cells.map((c) => (c === ' ' ? 0 : [...c].reduce((b, d) => b | (1 << (d - 1)), 0)));
 
-const AZ = { a: '1', b: '12', c: '14', d: '145', e: '15', f: '124', g: '1245', h: '125', n: '1345', q: '12345', r: '1235' };
-const DIGIT = { 1: '1', 2: '12', 3: '14', 4: '145', 5: '15', 6: '124', 7: '1245', 8: '125' };
+const AZ = { a:'1', b:'12', c:'14', d:'145', e:'15', f:'124', g:'1245', h:'125', i:'24', j:'245', k:'13', l:'123', m:'134', n:'1345', o:'135', p:'1234', q:'12345', r:'1235', s:'234', t:'2345', u:'136', v:'1236', w:'2456', x:'1346', y:'13456', z:'1356' };
+const DIGIT = { 1:'1',2:'12',3:'14',4:'145',5:'15',6:'124',7:'1245',8:'125',9:'24',0:'245' };
+
+// 20칸 점자 줄에 쓸 짧은 비축약 영문과 숫자. 한글 전문 변환기를 대신하지 않음.
+export function latin(text) {
+  const out = []; let numeric = false;
+  for (const ch of String(text).toLowerCase()) {
+    if (DIGIT[ch]) { if (!numeric) out.push(...br('3456')); out.push(...br(DIGIT[ch])); numeric = true; }
+    else { numeric = false; out.push(...br(AZ[ch] || ' ')); }
+  }
+  return out;
+}
 
 export const BR = {
   tag: { 1: br('3456', '1', '356', '6', '1234', '256'), 2: br('3456', '12', '356', '6', '1234', '256') }, // 1P / 2P

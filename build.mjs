@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const MODULES = [ // 의존 순서대로
   ['chess', './src/chess.js'], ['ai', './src/ai.js'], ['tactile', './src/tactile.js'], ['lessons', './src/lessons.js'], ['tournament', './src/tournament.js'],
-  ['braille', './src/braille.js'], ['session', './src/session.js'], ['dot-tunes-link', './dotpad-sdk/dot-tunes-link.js'],
+  ['braille', './src/braille.js'], ['tutorial', './src/tutorial.js'], ['session', './src/session.js'], ['dot-tunes-link', './dotpad-sdk/dot-tunes-link.js'],
   ['pad', './src/pad.js'], ['app', './src/app.js'],
 ];
 const key = (spec) => spec.split('/').pop().replace(/\.js$/, '');
