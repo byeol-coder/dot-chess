@@ -3,14 +3,14 @@
 import { Session } from './session.js';
 import { Tutorial } from './tutorial.js';
 import { LESSONS, lessonById } from './lessons.js';
-import { fromDtmsHex, toDtmsHex, renderGlyphFrame, renderLessonPattern, PAD_W, PAD_H } from './tactile.js';
+import { fromDtmsHex, toDtmsHex, renderGlyphFrame, renderLessonPattern, PIECE_SHAPES, PAD_W, PAD_H } from './tactile.js';
 import { latin, toHex } from './braille.js';
 import { sideOf, sqName } from './chess.js';
 import { createPads } from './pad.js';
 import { createTournament, nextGame, record, standings } from './tournament.js';
 
 const $ = (id) => document.getElementById(id);
-// 화면에 보이는 말 그림(점 7×7). 닷패드에는 그림이 아니라 점자 글자로 나간다(tactile.js).
+// 화면에 보이는 말 그림(점 7×7). 촉각 확대판의 단순화한 부호는 tactile.js에 있다.
 const GLYPHS = {
   p: ['...#...', '..###..', '..###..', '...#...', '..###..', '.#####.', '.#####.'],
   r: ['#.#.#.#', '#######', '.#####.', '.#####.', '.#####.', '#######', '#######'],
@@ -102,7 +102,7 @@ function drawCastle(t = 0) {
 // 목록 한 줄 = { glyph, en, title, desc, lit, act }. 모든 메뉴가 같은 모양이라 조작도 같다.
 const TITLES = { menu: '메뉴', tutorial:'기본 연습', lessons: '말 배우기', shape: '말 모양 익히기', pattern: '이동 방향 익히기', cpu: '컴퓨터와 한 판', tsetup: '대회 준비', tboard: '대회' };
 const PIECE_EN = {p:'pawn',r:'rook',n:'knight',b:'bishop',q:'queen',k:'king'};
-const SHAPE_DESC = {p:'둥근 머리와 넓은 받침',r:'성벽처럼 오목한 탑',n:'옆을 향한 말의 머리',b:'머리의 비스듬한 홈',q:'세 갈래 왕관',k:'십자가와 넓은 몸통'};
+const SHAPE_DESC = {p:'둥근 머리와 넓은 받침',r:'두 봉우리와 가운데 홈',n:'옆으로 튀어나온 말 머리',b:'머리 오른쪽의 홈',q:'세 갈래 왕관',k:'십자가와 넓은 몸통'};
 const PARENT = { tutorial:'menu', lessons: 'menu', shape: 'lessons', pattern: 'shape', cpu: 'menu', tsetup: 'menu', tboard: 'menu' };
 
 function buildItems() {
@@ -116,7 +116,7 @@ function buildItems() {
   if(screen==='tutorial') return [{glyph:GLYPHS.p,en:'PRACTICE',title:tutorial.info.title,desc:(tutorial.note?tutorial.note+' ':'')+tutorial.info.desc,act:()=>tutorialCommand('SELECT')}];
   if (screen === 'lessons') return LESSONS.map((l, i) => ({ glyph: GLYPHS[l.piece], en: 'LESSON ' + ROMAN[i], title: l.title, desc: l.goal, lit: cleared.has(l.id),
     act: () => openStudy(l.id) }));
-  if (screen==='shape') { const l=lessonById(studyLesson); return [{glyph:GLYPHS[l.piece], en:PIECE_EN[l.piece], title:l.title+' 모양', desc:SHAPE_DESC[l.piece]+'. 충분히 만진 뒤 F1로 이동 방향 익히기.', act:()=>open('pattern')}]; }
+  if (screen==='shape') { const l=lessonById(studyLesson); return [{glyph:PIECE_SHAPES[l.piece], en:PIECE_EN[l.piece], title:l.title+' 모양', desc:SHAPE_DESC[l.piece]+'. 실전 확대판과 같은 부호예요. 충분히 만진 뒤 F1로 이동 방향 익히기.', act:()=>open('pattern')}]; }
   if (screen==='pattern') { const l=lessonById(studyLesson); return [{glyph:GLYPHS[l.piece],en:PIECE_EN[l.piece]+' MOVES',title:l.title+' 이동',desc:l.rule+' F1로 연습판 시작.',act:()=>startGame({kind:'lesson',lesson:l.id})}]; }
   if (screen === 'cpu') return [1, 2, 3].map((level) => ({ glyph: GLYPHS.k, en: 'LEVEL ' + ROMAN[level - 1], title: LEVELS[level], desc: ['처음이라면 여기서.', '조금 익숙해졌다면.', '컴퓨터가 더 멀리 내다봐요.'][level - 1],
     act: () => startGame({ kind: 'cpu', level }) }));
@@ -352,7 +352,7 @@ function pushPads() {
 }
 function buildPins() {
   const seats=session?session.seats:[{no:1}],two=seats.length===2;
-  const keys = [['LEFT','◀','','왼쪽'],['SELECT','F1','main','선택'],['RIGHT','▶','','오른쪽'],['BACK','F2','','취소 또는 메뉴'],['UP','F3 ↑','','위'],['DOWN','F4 ↓','','아래'],['STATUS','현황','','현황'],['GAME_MENU','메뉴','','게임 메뉴'],['BOARD','판 전체','','판 전체']];
+  const keys = [['LEFT','◀','','왼쪽'],['SELECT','F1','main','선택'],['RIGHT','▶','','오른쪽'],['BACK','F2','','취소 또는 메뉴'],['UP','F3 ↑','','위'],['DOWN','F4 ↓','','아래'],['STATUS','현황','','현황'],['GAME_MENU','메뉴','','게임 메뉴'],['BOARD','판 읽기','','판 전체 듣기'],...((session||screen==='tutorial')?[['ZOOM','확대/전체','','확대판과 전체판 전환']]:[])];
   $('pinwrap').innerHTML = seats.map(({ no }) => `<div class="pinpad" data-no="${no}">
       <canvas id="pin${no}" width="${PAD_W * 6}" height="${PAD_H * 6}" aria-hidden="true"></canvas>
       <div class="line" id="pinLine${no}"></div>
@@ -431,6 +431,7 @@ function showActions(id) {
   actionOwner=id; actionIdx=0;
   actionItems=[
     {en:'resume',title:'계속하기',act:closeActions},
+    {en:'view',title:session.seat(id).view==='overview'?'4×4 확대판으로':'8×8 전체판으로',act:()=>{closeActions();session.handle(id,'ZOOM');}},
     {en:'status',title:'현황 듣기',act:()=>{closeActions();session.handle(id,'STATUS');}},
     {en:'board',title:'판 전체 듣기',act:()=>{closeActions();session.handle(id,'BOARD');}},
     {en:'help',title:'게임 방법',act:()=>{closeActions();session.handle(id,'HELP');}},
@@ -591,7 +592,7 @@ $('resultMenu').addEventListener('click', () => open(game.tgame !== undefined ? 
 
 // 키보드는 보조 입력이며 물리 닷패드 기본 6키만으로 진행 가능.
 const KEYMAP = { ArrowLeft:'LEFT',ArrowUp:'UP',ArrowRight:'RIGHT',ArrowDown:'DOWN',Enter:'SELECT',' ':'SELECT',
-  F1:'SELECT',F2:'BACK',F3:'UP',F4:'DOWN',Escape:'GAME_MENU',Backspace:'BACK',h:'HELP','?':'HELP',s:'STATUS',b:'BOARD',u:'UNDO',n:'NEW',PageUp:'PREV',PageDown:'NEXT' };
+  F1:'SELECT',F2:'BACK',F3:'UP',F4:'DOWN',Escape:'GAME_MENU',Backspace:'BACK',h:'HELP','?':'HELP',s:'STATUS',b:'BOARD',z:'ZOOM',u:'UNDO',n:'NEW',PageUp:'PREV',PageDown:'NEXT' };
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const cmd = KEYMAP[e.key.length === 1 ? e.key.toLowerCase() : e.key];
