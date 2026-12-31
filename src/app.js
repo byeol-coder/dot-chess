@@ -3,8 +3,8 @@
 import { Session } from './session.js';
 import { Tutorial, SpecialTutorial, SPECIAL_LESSONS } from './tutorial.js';
 import { LESSONS, lessonById } from './lessons.js';
-import { fromDtmsHex, toDtmsHex, renderGlyphFrame, renderLessonPattern, PIECE_SHAPES, PAD_W, PAD_H } from './tactile.js';
-import { latin, toHex } from './braille.js';
+import { fromDtmsHex, toDtmsHex, renderGlyphFrame, renderLessonPattern, PIECE_SHAPES, nextView, viewLabel, PAD_W, PAD_H } from './tactile.js';
+import { latin, toHex, menuCells, korean, BR } from './braille.js';
 import { sideOf, sqName } from './chess.js';
 import { createPads } from './pad.js';
 import { createTournament, nextGame, record, standings } from './tournament.js';
@@ -33,6 +33,7 @@ if (new URLSearchParams(location.search).get('embed') === '1') document.body.cla
 
 let screen = 'menu', items = [], idx = 0, studyLesson = null, actionItems = [], actionIdx = 0, actionOwner = null;            // 메뉴 화면: 지금 보이는 목록과 커서
 let session = null, game = null, tutorial=null, specialTutorial=null, pendingGame=null;                     // 게임 화면: 지금 판과 그 판의 설정
+let actionBack=null, actionTitle='게임 메뉴', actionSeat=null, resultIdx=0, braillePages={}, restoredMessage=false;
 let soundOn = true, audio = null, prevBoard = null, resultDone = false, quitArmed = 0;
 const pageActive=()=>document.visibilityState!=='hidden';
 let deviceSignature='';
@@ -45,6 +46,20 @@ const store = {
   get(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } },
   set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } },
 };
+const prefDefaults={contrast:false,largeBoard:false,largeText:false,reduce:false,voice:'tts',braille:'english'};
+const rawPrefs=store.get('dotchess-accessibility-v1',{})||{};
+const prefs={...prefDefaults,...Object.fromEntries(Object.entries(prefDefaults).map(([k,v])=>[k,typeof v==='boolean'?rawPrefs[k]===true:([v,k==='voice'?'reader':'korean'].includes(rawPrefs[k])?rawPrefs[k]:v)]))};
+const motionOff=()=>prefs.reduce||matchMedia('(prefers-reduced-motion: reduce)').matches;
+function applyPrefs(){
+  for(const [cls,on] of [['high-contrast',prefs.contrast],['large-board',prefs.largeBoard],['large-text',prefs.largeText],['reduce-effects',motionOff()]])document.body.classList.toggle(cls,on);
+  for(const id of ['status','menuTitle','actionHelp','resultHelp','liveNotice'])$(id).setAttribute('aria-live',prefs.voice==='reader'?'polite':'off');
+  if(prefs.voice==='reader')window.TW_TTS?.stop();
+}
+function updatePref(key){
+  prefs[key]=typeof prefs[key]==='boolean'?!prefs[key]:key==='voice'?(prefs.voice==='tts'?'reader':'tts'):(prefs.braille==='english'?'korean':'english');
+  store.set('dotchess-accessibility-v1',prefs);applyPrefs();braillePages={};
+  if(screen==='menu'){cancelAnimationFrame(raf);drawCastle(0);}
+}
 const savedCleared=store.get('dotchess-cleared',[]);
 const cleared=new Set(Array.isArray(savedCleared)?savedCleared:[]);
 tournament=store.get('dotchess-tournament',null);
@@ -103,7 +118,9 @@ function requestGame(cfg){
 
 
 // ---------- 소리 (음성은 공용 TW_TTS 만 쓴다) ----------
-function speak(t) { if (pageActive() && soundOn && t && window.TW_TTS) window.TW_TTS.speak(t); }
+let lastSpeech='',lastSpeechAt=0;
+function speak(t) { if (pageActive() && soundOn && prefs.voice==='tts' && t && window.TW_TTS && (t!==lastSpeech||Date.now()-lastSpeechAt>250)){lastSpeech=t;lastSpeechAt=Date.now();window.TW_TTS.speak(t);} }
+function announceNotice(t){$('liveNotice').textContent=t;speak(t);}
 const TUNES = { tick: [[660, 0.04]], move: [[523, 0.08]], capture: [[523, 0.07], [784, 0.12]], check: [[880, 0.09], [660, 0.14]],
   win: [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.28]], lose: [[392, 0.14], [330, 0.24]], draw: [[523, 0.12], [523, 0.2]] };
 function playSound(name) {
@@ -137,7 +154,7 @@ function castleDot(x, y) {
 const skyStars = Array.from({ length: 46 }, (_, i) => ({ x: (i * 37 + 11) % SCENE_W, y: (i * 17 + 3) % 22, p: (i * 1.7) % 6.28 }));
 let raf = 0, lastCastleDraw=-1000;
 function drawCastle(t = 0) {
-  if(t && (t-lastCastleDraw<80 || !pageActive())){if(screen==='menu'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)raf=requestAnimationFrame(drawCastle);return;}
+  if(t && (t-lastCastleDraw<80 || !pageActive())){if(screen==='menu'&&!motionOff())raf=requestAnimationFrame(drawCastle);return;}
   lastCastleDraw=t;
   const cv = $('castle'), g = cv.getContext('2d'), s = cv.width / SCENE_W;
   g.clearRect(0, 0, cv.width, cv.height);
@@ -157,17 +174,32 @@ function drawCastle(t = 0) {
     for (let y = wy; y < wy + h; y++) for (let x = wx; x < wx + w; x++) dot(x, y, 0.4, lit ? '#F5E4B5' : '#0D1228', lit ? 9 : 0);
   });
   g.globalAlpha = 1; g.shadowBlur = 0;
-  if (screen === 'menu' && !matchMedia('(prefers-reduced-motion: reduce)').matches) raf = requestAnimationFrame(drawCastle);
+  if (screen === 'menu' && !motionOff()) raf = requestAnimationFrame(drawCastle);
 }
 
 // ---------- 메뉴 화면 ----------
 // 목록 한 줄 = { glyph, en, title, desc, lit, act }. 모든 메뉴가 같은 모양이라 조작도 같다.
-const TITLES = { menu: '메뉴', tutorial:'기본 연습', special:'특수 규칙 배우기', specialPractice:'특수 규칙 연습', resume:'저장된 대국', newConfirm:'새 판 시작', lessons: '말 배우기', shape: '말 모양 익히기', pattern: '이동 방향 익히기', cpu: '컴퓨터와 한 판', tsetup: '대회 준비', tboard: '대회' };
+const TITLES = { settings:'접근성 설정', guide:'점자 읽는 법', menu: '메뉴', tutorial:'기본 연습', special:'특수 규칙 배우기', specialPractice:'특수 규칙 연습', resume:'저장된 대국', newConfirm:'새 판 시작', lessons: '말 배우기', shape: '말 모양 익히기', pattern: '이동 방향 익히기', cpu: '컴퓨터와 한 판', tsetup: '대회 준비', tboard: '대회' };
 const PIECE_EN = {p:'pawn',r:'rook',n:'knight',b:'bishop',q:'queen',k:'king'};
 const SHAPE_DESC = {p:'둥근 머리와 넓은 받침',r:'두 봉우리와 가운데 홈',n:'옆으로 튀어나온 말 머리',b:'머리 오른쪽의 홈',q:'세 갈래 왕관',k:'십자가와 넓은 몸통'};
-const PARENT = { tutorial:'menu', special:'menu', specialPractice:'special', resume:'menu', newConfirm:'menu', lessons: 'menu', shape: 'lessons', pattern: 'shape', cpu: 'menu', tsetup: 'menu', tboard: 'menu' };
+const PARENT = { settings:'menu',guide:'settings',tutorial:'menu', special:'menu', specialPractice:'special', resume:'menu', newConfirm:'menu', lessons: 'menu', shape: 'lessons', pattern: 'shape', cpu: 'menu', tsetup: 'menu', tboard: 'menu' };
 
+const BRAILLE_GUIDE='20셀 영문: my 내 차례, op 상대 차례; 좌표 e4; w 흰 말, b 검은 말, p 폰, r 룩, n 나이트, b 비숍, q 퀸, k 킹, em 빈칸, st 별; pick 선택 가능, look 탐색, hold 선택함, go 이동, take 잡기, no 불가, prom 승급, ck 체크, wait 대기. a 전체판, z 확대판, u 초확대판. 한글 시험 모드는 좌표와 말 이름, 행동을 표시하며 양쪽 패닝 또는 현황을 반복해 차례·행동과 자리·보기 페이지를 확인해요. 검은 말은 검, 흰 말은 흰으로 줄여 써요. 빈칸에 잡기가 표시될 수 있는 앙파상도 있어요. 한글 점자는 비축약 고정 용어 시험용이에요.';
+function settingsItems(inGame=false){
+  const opts=[
+    ['contrast','contrast','고대비',prefs.contrast?'켜짐':'꺼짐','검은 배경과 밝은 판 경계를 사용해요.'],
+    ['largeBoard','board size','큰 체스판',prefs.largeBoard?'켜짐':'꺼짐','최대 760픽셀, 필요한 경우 스크롤해요.'],
+    ['largeText','text size','큰 글씨',prefs.largeText?'켜짐':'꺼짐','안내와 버튼, 20셀 원문을 확대해요.'],
+    ['reduce','motion','연출 줄이기',prefs.reduce?'켜짐':'꺼짐','애니메이션과 인트로 연출을 줄여요. 시스템 설정도 적용돼요.'],
+    ['voice','voice','음성 안내',prefs.voice==='tts'?'게임 음성':'스크린리더','스크린리더 모드에서는 게임 음성을 끄고 상태를 읽도록 해요.'],
+    ['braille','braille','20셀 점자',prefs.braille==='korean'?'한글 시험':'영문 코드','고정 한글 용어와 영문 상태 코드 중 선택해요.'],
+  ];
+  return [...opts.map(([key,en,title,value,desc])=>({glyph:GLYPHS.lamp,en:en+' '+(typeof prefs[key]==='boolean'?(prefs[key]?'on':'off'):prefs[key]),title:title+': '+value,short:({'contrast':'대비','largeBoard':'큰 판','largeText':'큰 글씨','reduce':'연출','voice':'음성','braille':'점자'}[key])+' '+(typeof prefs[key]==='boolean'?(prefs[key]?'켜짐':'꺼짐'):key==='voice'?(prefs.voice==='tts'?'게임':'낭독'):(prefs.braille==='korean'?'한글':'영문')),desc:desc+' F1로 변경.',act:()=>{updatePref(key);if(inGame){actionItems=settingsItems(true);refreshActions();}else refresh(true);}})),
+    {glyph:GLYPHS.lamp,en:'braille guide',title:'점자 읽는 법',desc:BRAILLE_GUIDE,act:()=>inGame?showGuideAction():open('guide')}];
+}
 function buildItems() {
+  if(screen==='settings')return settingsItems();
+  if(screen==='guide')return [{glyph:GLYPHS.lamp,en:'guide',title:'점자 읽는 법',desc:BRAILLE_GUIDE,act:()=>open('settings')}];
   if (screen === 'menu') return [
     { glyph: GLYPHS.lamp, en:'TUTORIAL', title:'기본 연습',desc:'처음이라면 체스판과 닷패드 조작부터 익혀요.',act:()=>{tutorial=new Tutorial();open('tutorial');} },
     { glyph: GLYPHS.p, en: 'LEARN', title: '말 배우기', desc: '말 여섯 가지를 하나씩 배워요.', act: () => open('lessons') },
@@ -175,6 +207,7 @@ function buildItems() {
     { glyph: GLYPHS.two, en: 'DUEL', title: '둘이 한 판', desc: '닷패드·모나크를 연결하고 친구와 둬요.', act: () => requestGame({ kind: 'pvp', names: ['1P', '2P'] }) },
     { glyph: GLYPHS.cup, en: 'TOURNAMENT', title: '대회', desc: tournament ? '하던 대회를 이어서 해요.' : '여럿이 서로 한 번씩 겨뤄요.', act: () => open(tournament ? 'tboard' : 'tsetup') },
     { glyph: GLYPHS.lamp, en:'RULES', title:'특수 규칙 배우기',desc:'캐슬링, 앙파상, 승급, 체크와 무승부를 직접 연습해요.',act:()=>open('special') },
+    {glyph:GLYPHS.lamp,en:'SETTINGS',title:'접근성 설정',desc:'고대비·큰 글씨·큰 체스판·음성·20셀 점자.',act:()=>open('settings')},
     ...(allSaves().length?[{glyph:GLYPHS.r,en:'CONTINUE',title:'저장된 대국 이어하기',desc:'이 브라우저에 저장된 판을 이어서 둬요.',act:()=>open('resume')}]:[]),
   ];
   if(screen==='special') return SPECIAL_LESSONS.map(l=>({glyph:GLYPHS[l.piece],en:l.en.toUpperCase(),title:l.title,desc:l.rule,lit:cleared.has('special:'+l.id),act:()=>openSpecial(l.id)}));
@@ -247,9 +280,11 @@ function open(next, quiet) {
   if (next === 'menu') drawCastle(0);
   if (next === 'lessons') { const firstDark = LESSONS.findIndex((l) => !cleared.has(l.id)); idx = firstDark < 0 ? 0 : firstDark; }
   refresh();
+  if(!quiet)focusMenu();
   if (!quiet) speak(`${next === 'menu' ? '닷 체스. ' : ''}${TITLES[next]}. 패닝으로 고르고 F1. ${itemLabel(items[idx])}`);
 }
 
+function focusMenu(){ $('list').children[idx]?.querySelector?.('button')?.focus({preventScroll:true}); }
 function refresh(say) {
   const hadFocus=!!document.activeElement?.closest?.('#list [data-i]');
   items = buildItems();
@@ -260,7 +295,7 @@ function refresh(say) {
       <span class="card"><small>${esc(it.en)}</small><b class="${screen === 'tboard' ? 'plain' : ''}">${esc(it.title)}</b><span>${esc(it.desc)}</span></span></button></li>`).join('');
   const el = $('list').children[idx];
   if(el&&(say||screen!=='menu'))el.scrollIntoView({block:'nearest'});
-  if(hadFocus&&el)el.querySelector?.('button')?.focus({preventScroll:true});
+  if((hadFocus||say)&&el)focusMenu();
   renderSetup(); renderStandings();
   buildPins();
   const study = screen==='shape'||screen==='pattern'||screen==='tutorial'||screen==='specialPractice';
@@ -306,7 +341,7 @@ $('rowLabels').innerHTML = [8, 7, 6, 5, 4, 3, 2, 1].map((n) => `<span>${n}</span
 $('colLabels').innerHTML = [...'abcdefgh'].map((c) => `<span>${c}</span>`).join('');
 
 function setStatus(text, doSpeak) {
-  $('statusText').textContent = text;
+  if($('statusText').textContent!==text)$('statusText').textContent = text;
   if (doSpeak !== false) speak(text);
 }
 
@@ -319,7 +354,7 @@ function startGame(cfg, snap) {
     if(!assigned.length && devs.length>=2) { openAssign(cfg,snap); return; }
   }
   actionOwner=null; $('actions').hidden=true; tagUntil=0;
-  lastSavedSnap=snap||null; game = cfg; screen = 'play'; prevBoard = null; notice = {}; resultDone = false; quitArmed = 0;
+  lastSavedSnap=snap||null; braillePages={}; game = cfg; screen = 'play'; prevBoard = null; notice = {}; resultDone = false; quitArmed = 0;
   $('scene-menu').hidden = true; $('scene-play').hidden = false; $('result').hidden = true;syncModal();
   cancelAnimationFrame(raf);
   for (const id of ['help', 'read', 'pinToggle', 'menuBtn']) $(id).hidden = false;
@@ -330,7 +365,7 @@ function startGame(cfg, snap) {
   showPins(!pads.connected || (cfg.kind==='pvp'&&!assigned.length));   // 닷패드가 없으면 화면의 핀 미리보기로 해 볼 수 있게
   if(!snap)showIntro(cfg);
   saveCurrent();
-  const announce=()=>{if(snap){const out=session.handle((session.currentMover()||session.seats[0]).id,'STATUS');setStatus('저장된 판을 불러왔어요. '+out.say);}else session.start();};
+  const announce=()=>{if(snap){restoredMessage=true;session.handle((session.currentMover()||session.seats[0]).id,'STATUS');}else session.start();focusBoard();};
   if (cfg.kind === 'pvp' && assigned.length) {
     // 자리 확인: 각 닷패드 점자 줄에 1P / 2P 만 2초
     tagUntil = Date.now() + 2200;
@@ -345,7 +380,8 @@ function startGame(cfg, snap) {
 
 function onOutput(out) {
   const saveOK=session.status().over||saveCurrent();
-  if (out.say) setStatus(out.say+(saveOK?'':' 저장하지 못했어요. 다른 탭이나 저장 공간을 확인해 주세요.'));
+  if (out.say) setStatus((restoredMessage?'저장된 판을 불러왔어요. ':'')+out.say+(saveOK?'':' 저장하지 못했어요. 다른 탭이나 저장 공간을 확인해 주세요.'));
+  restoredMessage=false;
   if (out.sound) { playSound(out.sound); notice = {}; }
   if (out.notice) { notice[out.notice] = Date.now() + 1800; setTimeout(pushPads, 1850); }
   renderBoard(); renderHud(); pushPads();
@@ -353,11 +389,13 @@ function onOutput(out) {
   if (st.over && !resultDone) finish(st);
 }
 
+function focusBoard(){const seat=session?.currentMover()||session?.seats[0];if(seat&&$('actions').hidden&&$('assign').hidden&&$('result').hidden)$('board').querySelector?.('[data-sq="'+seat.focus+'"]')?.focus({preventScroll:true});}
 function renderBoard() {
+  const hadFocus=!!document.activeElement?.closest?.('#board');
   const board = session.state.board, last = session.lastMove;
   const mover = session.currentMover(), s1 = session.seat('P1'), s2 = session.seat('P2');
   const targets = mover && mover.phase !== 'pick' ? mover.targets : [];
-  let html = '';
+  let html = ''; const existing=$('board').children, stable=existing.length===64;
   for (let sq = 0; sq < 64; sq++) {
     const p = board[sq], cls = ['cell'];
     if (((sq >> 3) + (sq & 7)) % 2 === 0) cls.push('light');
@@ -368,10 +406,16 @@ function renderBoard() {
     if(mover?.phase!=='pick' && mover?.from===sq) cls.push('selected-origin');
     if (prevBoard && last && last.to === sq && prevBoard[sq] !== p) { cls.push('arrive'); if (prevBoard[sq]) cls.push('burst'); }
     let inner = '';
+    if(p)cls.push(sideOf(p)==='w'?'own-white':'own-black');
     if (p) inner = session.collect && sideOf(p) === 'b' ? glyphSvg(GLYPHS.star, 'star') : glyphSvg(GLYPHS[p.toLowerCase()], sideOf(p));
-    html += `<button type="button" class="${cls.join(' ')}" data-sq="${sq}" tabindex="-1" aria-label="${session._describe(sq)}">${inner}</button>`;
+    const active=(mover||s1).focus===sq;
+    const state=[session._describe(sq),mover?.phase!=='pick'&&mover?.from===sq?'선택한 말':'',targets.includes(sq)?(p?'잡기 가능':'이동 가능'):'',mover?.phase==='target'&&!targets.includes(sq)&&mover.from!==sq?'이동 불가':'',active?'현재 커서':''].filter(Boolean).join(', ');
+    if(p&&!(session.collect&&sideOf(p)==='b'))inner+='<span class="piece-side" aria-hidden="true">'+(sideOf(p)==='w'?'흰':'검')+'</span>';
+    if(stable){const b=existing[sq];b.className=cls.join(' ');b.tabIndex=active?0:-1;if(b.getAttribute('aria-current')!==String(active))b.setAttribute('aria-current',String(active));if(b.getAttribute('aria-label')!==state)b.setAttribute('aria-label',state);if(b.innerHTML!==inner)b.innerHTML=inner;}
+    else html += '<button type="button" class="'+cls.join(' ')+'" data-sq="'+sq+'" tabindex="'+(active?0:-1)+'" aria-current="'+active+'" aria-label="'+esc(state)+'">'+inner+'</button>';
   }
-  $('board').innerHTML = html;
+  if(!stable)$('board').innerHTML = html;
+  if(hadFocus)focusBoard();
   prevBoard = board.slice();
 }
 
@@ -401,6 +445,7 @@ function renderHud() {
 // 장 소개: 영화의 여는 자막처럼 잠깐 떴다가 사라진다. 조작과 음성은 막지 않는다.
 let introTimer = 0;
 function showIntro(cfg) {
+  if(motionOff())return;
   const lesson = cfg.kind === 'lesson' ? lessonById(cfg.lesson) : null;
   const en = lesson ? 'LESSON ' + ROMAN[LESSONS.indexOf(lesson)] : cfg.tgame !== undefined ? `GAME ${cfg.tgame + 1} / ${tournament.games.length}` : cfg.kind === 'cpu' ? 'VS COMPUTER' : 'MATCH';
   const ko = lesson ? lesson.title : cfg.kind === 'cpu' ? LEVELS[cfg.level] : `${cfg.names[0]} 대 ${cfg.names[1]}`;
@@ -415,25 +460,25 @@ const hideIntro = () => { clearTimeout(introTimer); $('intro').hidden = true; };
 
 // 자리마다 핀 화면·점자 줄을 만들어 미리보기와 닷패드에 낸다
 function menuFrame() {
-  if(screen==='tutorial'&&tutorial) return tutorial.render();
-  if(screen==='specialPractice'&&specialTutorial)return specialTutorial.render();
+  if(screen==='tutorial'&&tutorial) return tutorial.render(prefs.braille);
+  if(screen==='specialPractice'&&specialTutorial)return specialTutorial.render(prefs.braille);
   if(!items.length) return {hex:toDtmsHex(new Uint8Array(PAD_W*PAD_H)),textHex:toHex([]),line:''};
   const it=items[idx], l=lessonById(studyLesson);
   const label=screen==='lessons'?PIECE_EN[LESSONS[idx].piece]:screen==='shape'||screen==='pattern'?PIECE_EN[l.piece]+(screen==='shape'?' shape':' moves'):
     screen==='tsetup'?(idx===0?'players '+setup.count:idx===1?'moves '+(setup.limit||'none'):'start'):it.en;
   const frame=screen==='pattern'?renderLessonPattern(l.piece):renderGlyphFrame(it.glyph);
-  return {hex:toDtmsHex(frame),textHex:toHex(latin((idx+1)+' '+label)),line:TITLES[screen]+' · '+it.title,code:(idx+1)+' '+label.toLowerCase()};
+  const b=menuCells(idx+1,it.short||it.title,label,prefs.braille);return {hex:toDtmsHex(frame),textHex:toHex(b.cells),line:TITLES[screen]+' · '+it.title,code:b.code};
 }
 function actionFrame() {
   const it=actionItems[actionIdx];
-  return {hex:toDtmsHex(renderGlyphFrame(GLYPHS.lamp)),textHex:toHex(latin((actionIdx+1)+' '+it.en)),line:'게임 메뉴 · '+it.title,code:(actionIdx+1)+' '+it.en};
+  const b=menuCells(actionIdx+1,it.short||it.title,it.en,prefs.braille);return {hex:toDtmsHex(it.frame||renderGlyphFrame(it.glyph||GLYPHS.lamp)),textHex:toHex(b.cells),line:actionTitle+' · '+it.title,code:b.code};
 }
 function pushPads() {
   if (!$('assign').hidden) {showAssignment();return;}
   if (!session) {const r=menuFrame();drawPin(1,r);pads.showAll(r.hex,r.textHex);return;}
   const now = Date.now(), shared=session.seats.length===2&&!assigned.length, active=session.currentMover()||session.seats[0];
   for (const seat of session.seats) {
-    const r = actionOwner===seat.id?actionFrame():session.render(seat, { tagOnly: now < tagUntil, notice: (notice[seat.id] || 0) > now });
+    const r = actionOwner===seat.id?actionFrame():!$('result').hidden?resultFrame(seat):session.render(seat, { tagOnly: now < tagUntil, notice: (notice[seat.id] || 0) > now,brailleMode:prefs.braille,braillePage:braillePages[seat.id]||0 });
     drawPin(seat.no, r);
     const a = assigned.find((x) => x.no === seat.no);
     if (session.seats.length === 2 && a) pads.showTo(a.address, r.hex, r.textHex);
@@ -442,7 +487,7 @@ function pushPads() {
 }
 function buildPins() {
   const seats=session?session.seats:[{no:1}],two=seats.length===2;
-  const keys = [['LEFT','◀','','왼쪽'],['SELECT','F1','main','선택'],['RIGHT','▶','','오른쪽'],['BACK','F2','','취소 또는 메뉴'],['UP','F3 ↑','','위'],['DOWN','F4 ↓','','아래'],['STATUS','현황','','현황'],['GAME_MENU','메뉴','','게임 메뉴'],['BOARD','판 읽기','','판 전체 듣기'],...((session||screen==='tutorial'||screen==='specialPractice')?[['ZOOM','확대/전체','','확대판과 전체판 전환']]:[])];
+  const keys = [['LEFT','◀','','왼쪽'],['SELECT','F1','main','선택'],['RIGHT','▶','','오른쪽'],['BACK','F2','','취소 또는 메뉴'],['UP','F3 ↑','','위'],['DOWN','F4 ↓','','아래'],['STATUS','현황','','현황'],['GAME_MENU','메뉴','','게임 메뉴'],['BOARD','판 읽기','','판 전체 듣기'],...((session||screen==='tutorial'||screen==='specialPractice')?[['ZOOM','판 보기','','4×4, 8×8, 2×2 보기 전환']]:[])];
   $('pinwrap').innerHTML = seats.map(({ no }) => `<div class="pinpad" data-no="${no}">
       <canvas id="pin${no}" width="${PAD_W * 6}" height="${PAD_H * 6}" aria-hidden="true"></canvas>
       <div class="line" id="pinLine${no}"></div><div class="braille-code" id="pinCode${no}" aria-label="20셀 점자 줄의 원문"></div>
@@ -490,9 +535,24 @@ function finish(st) {
   $('resultAgain').hidden = game.tgame !== undefined;
   $('resultNext').textContent = game.tgame !== undefined ? '대진표로' : game.kind === 'lesson' && won ? '다음' : game.kind === 'pvp' ? '색 바꿔 한 판 더' : '한 판 더';
   $('result').hidden = false;syncModal();
-  $('resultNext').focus();
+  resultIdx=resultOptions().length-1;refreshResult(true);
 }
 // 판이 끝난 뒤 F1·Enter
+function resultOptions(){return ['resultMenu','resultAgain','resultNext'].filter(id=>!$(id).hidden);}
+function resultFrame(seat){
+  const r=session.render(seat),id=resultOptions()[resultIdx],st=session.status();
+  const outcome=!st.winner?'draw':st.winner===seat.side?'win':'lose';
+  const verb=id==='resultMenu'?'menu':id==='resultAgain'?'retry':'next',ko=id==='resultMenu'?'메뉴':id==='resultAgain'?'다시':'다음';
+  const cells=[...BR[outcome],0,...latin(String(resultIdx+1)),0,...(prefs.braille==='korean'?korean(ko):latin(verb))];
+  return {...r,textHex:toHex(cells),code:({win:'이김',lose:'짐',draw:'비김'}[outcome])+' '+(resultIdx+1)+' '+(prefs.braille==='korean'?ko:verb),line:r.line+' · '+$(id).textContent};
+}
+function refreshResult(focus=false){
+  const ids=resultOptions(),id=ids[resultIdx];
+  for(const opt of ids){$(opt).setAttribute('aria-current',String(opt===id));$(opt).classList.toggle('result-selected',opt===id);}
+  const t='결과 메뉴. '+(resultIdx+1)+'번 '+$(id).textContent+'. F1 선택, F2 메뉴.';
+  $('resultHelp').textContent=t;if(focus)$(id).focus();pushPads();
+}
+function chooseResult(){const id=resultOptions()[resultIdx];if(id==='resultMenu')leaveGame();else if(id==='resultAgain')startGame(game);else advance();}
 function advance() {
   if (game.tgame !== undefined) { open('tboard'); return; }
   if (game.kind === 'lesson') {
@@ -510,20 +570,21 @@ function leaveGame() {
     quitArmed=Date.now()+4000;setStatus('저장하지 못했어요. 다시 메뉴를 누르면 저장 없이 나가요.');return;
   }
   const kept=game&&!resultDone&&lastSavedSnap===session?.snapshot();
-  open(target);
-  if(kept)speak('현재 대국을 저장했어요. '+TITLES[target]+'. 패닝으로 고르고 F1. '+itemLabel(items[idx]));
+  open(target,kept);
+  if(kept){focusMenu();speak('현재 대국을 저장했어요. '+TITLES[target]+'. 패닝으로 고르고 F1. '+itemLabel(items[idx]));}
 }
 
 // ---------- 명령 (키보드 · 화면 단추 · 닷패드 키가 모두 여기로) ----------
 const previous = cmd => ['LEFT','UP','PREV'].includes(cmd);
 const next = cmd => ['RIGHT','DOWN','NEXT'].includes(cmd);
 const select = cmd => cmd==='SELECT'||cmd==='MAIN';
-function closeActions() { actionOwner=null; $('actions').hidden=true;syncModal();pushPads(); }
+function closeActions() { actionOwner=null;actionBack=null; $('actions').hidden=true;syncModal();focusBoard();pushPads(); }
+function backAction(){if(actionBack)actionBack();else closeActions();}
 function showActions(id) {
-  actionOwner=id; actionIdx=0;
+  actionOwner=id; actionSeat=id; actionIdx=0; actionTitle='게임 메뉴';actionBack=null;
   actionItems=[
     {en:'resume',title:'계속하기',act:closeActions},
-    {en:'view',title:session.seat(id).view==='overview'?'4×4 확대판으로':'8×8 전체판으로',act:()=>{closeActions();session.handle(id,'ZOOM');}},
+    {en:'view',title:viewLabel(nextView(session.seat(id).view))+'으로',act:()=>{closeActions();session.handle(id,'ZOOM');}},
     {en:'status',title:'현황 듣기',act:()=>{closeActions();session.handle(id,'STATUS');}},
     {en:'board',title:'판 전체 듣기',act:()=>{closeActions();session.handle(id,'BOARD');}},
     {en:'help',title:'게임 방법',act:()=>{closeActions();session.handle(id,'HELP');}},
@@ -531,16 +592,38 @@ function showActions(id) {
     ...(game.tgame===undefined?[{en:'restart',title:'다시 하기',act:()=>{closeActions();startGame(game);}}]:[]),
     ...(game.kind==='pvp'&&pads.devices().length>=2?[{en:'assign',title:'촉각 기기 다시 배정',act:()=>{closeActions();openAssign(game,null,true);}}]:[]),
     ...(session.paused&&pads.devices().length>=1?[{en:'share',title:'한 대로 이어하기',act:()=>{closeActions();assigned=[];session.paused=false;setStatus('한 대로 번갈아 이어서 해요.');showPins(true);pushPads();}}]:[]),
+    {en:'review',title:'말 모양 다시 보기',act:()=>showReview()},
+    {en:'settings',title:'접근성 설정',act:()=>showSettingsAction()},
     {en:'save exit',title:'저장하고 메뉴로',act:()=>{closeActions();leaveGame();}},
   ];
-  $('actions').hidden=false; refreshActions();syncModal();$('actionList').querySelector?.('button')?.focus();
+  $('actions').hidden=false;syncModal();refreshActions();
 }
-function refreshActions() {
-  const hadFocus=!!document.activeElement?.closest?.('#actionList');
-  $('actionList').innerHTML=actionItems.map((it,i)=>`<button class="btn ${i===actionIdx?'btn-primary':''}" type="button" data-action="${i}" aria-current="${i===actionIdx?'true':'false'}">${it.title}</button>`).join('');
-  if(hadFocus)$('actionList').querySelector?.('[data-action='+actionIdx+']')?.focus();
-  setStatus('게임 메뉴. '+(actionIdx+1)+'번 '+actionItems[actionIdx].title+'. F1 선택, F2 계속하기.');
-  pushPads();
+function showSubActions(title,list,back,index=0){
+  actionTitle=title;actionItems=list;actionBack=back;actionIdx=index;refreshActions();
+}
+function showSettingsAction(){showSubActions('접근성 설정',settingsItems(true),()=>showActions(actionSeat));}
+function showGuideAction(){showSubActions('점자 읽는 법',[{en:'guide',title:'설정으로 돌아가기',desc:BRAILLE_GUIDE,act:showSettingsAction}],showSettingsAction);}
+function showReview(){
+  const seat=session.seat(actionSeat),piece=session.state.board[seat.phase==='pick'?seat.focus:seat.from]?.toLowerCase();
+  const index=Math.max(0,LESSONS.findIndex(l=>l.piece===piece));
+  showSubActions('말 모양 복습',LESSONS.map(l=>({en:PIECE_EN[l.piece],title:l.title,desc:SHAPE_DESC[l.piece]+'. F1 이동 방향 보기.',frame:renderGlyphFrame(PIECE_SHAPES[l.piece]),act:()=>showReviewMoves(l)})),()=>showActions(actionSeat),index);
+}
+function showReviewMoves(l){
+  showSubActions(l.title+' 이동 방향',[
+    {en:'moves',title:'이동 방향 익히기',desc:l.rule+' F1로 모양 목록.',frame:renderLessonPattern(l.piece),act:showReview},
+    {en:'resume',title:'대국으로 돌아가기',act:closeActions},
+  ],showReview);
+}
+function refreshActions(rebuild=true,focus=true) {
+  $('actionTitle').textContent=actionTitle;
+  if(rebuild)$('actionList').innerHTML=actionItems.map((it,i)=>'<button class="btn '+(i===actionIdx?'btn-primary':'')+'" type="button" data-action="'+i+'" aria-current="'+(i===actionIdx)+'">'+esc(it.title)+'</button>').join('');
+  for(const el of $('actionList').querySelectorAll?.('[data-action]')||[]){const active=Number(el.dataset.action)===actionIdx;el.classList.toggle('btn-primary',active);el.setAttribute('aria-current',String(active));}
+  const it=actionItems[actionIdx];
+  const t=actionTitle+'. '+(actionIdx+1)+'번 '+it.title+'. '+(it.desc||'')+' F1 선택, F2 '+(actionBack?'뒤로':'계속하기')+'.';
+  $('actionHelp').textContent=t;
+  $('actionVisual').hidden=!it.frame;if(it.frame)drawFrame($('actionVisual'),toDtmsHex(it.frame));
+  if(focus)$('actionList').querySelector?.('[data-action="'+actionIdx+'"]')?.focus({preventScroll:true});
+  setStatus(t,false);speak(t);pushPads();
 }
 function tutorialCommand(cmd) {
   const special=screen==='specialPractice',active=special?specialTutorial:tutorial;
@@ -566,7 +649,7 @@ function command(cmd, seatId) {
     else if (select(cmd)) items[idx].act();
     else if (cmd==='BACK'||cmd==='GAME_MENU') { if(PARENT[screen]) open(parentScreen()); else speak('메뉴예요. 패닝으로 고르고 F1.'); }
     else if (cmd==='BOARD'&&screen==='tboard') speak(rankingText());
-    else if (['STATUS','HELP','BOARD'].includes(cmd)) {speak(`${TITLES[screen]}. ${items.length}개 가운데 ${idx+1}번. ${itemLabel(items[idx])} 패닝으로 고르고 F1, F2는 뒤로.`); pushPads();}
+    else if (['STATUS','HELP','BOARD'].includes(cmd)) {announceNotice(`${TITLES[screen]}. ${items.length}개 가운데 ${idx+1}번. ${itemLabel(items[idx])} 패닝으로 고르고 F1, F2는 뒤로.`); pushPads();}
     return;
   }
   if (Date.now()<tagUntil) return;
@@ -575,19 +658,22 @@ function command(cmd, seatId) {
     if(id!==actionOwner && seatId) return;
     if(previous(cmd)||next(cmd)){actionIdx=(actionIdx+(previous(cmd)?-1:1)+actionItems.length)%actionItems.length;refreshActions();}
     else if(select(cmd)) actionItems[actionIdx].act();
-    else if(cmd==='BACK'||cmd==='GAME_MENU') closeActions();
+    else if(cmd==='BACK'||cmd==='GAME_MENU') backAction();
     else if(cmd==='STATUS') refreshActions();
     return;
   }
   if(session.status().over) {
-    if(select(cmd)) advance();
+    if(previous(cmd)||next(cmd)){resultIdx=(resultIdx+(previous(cmd)?-1:1)+resultOptions().length)%resultOptions().length;refreshResult(true);speak($('resultHelp').textContent);}
+    else if(select(cmd)) chooseResult();
     else if(cmd==='BACK'||cmd==='GAME_MENU') leaveGame();
-    else session.handle(id,cmd);
+    else {refreshResult();speak($('resultHelp').textContent);}
     return;
   }
   const seat=session.seat(id);
   if((cmd==='GAME_MENU'||(cmd==='BACK'&&seat?.phase==='pick')) && (seat===session.currentMover()||session.paused)) {showActions(id);return;}
   if(cmd==='NEW') { if(game.tgame!==undefined) speak('대회 경기는 다시 시작할 수 없어요.'); else startGame(game); return; }
+  if(prefs.voice==='reader'&&['STATUS','HELP','BOARD'].includes(cmd))$('statusText').textContent='';
+  if(prefs.braille==='korean'&&cmd==='STATUS')braillePages[id]=((braillePages[id]||0)+1)%3;else if(cmd!=='HELP'&&cmd!=='BOARD')braillePages[id]=0;
   session.handle(id,cmd==='MAIN'?'SELECT':cmd);
 }
 
@@ -605,8 +691,8 @@ const pads = createPads({
     const on = state === 'connected' || state === 'ready';
     $('dpBtn').dataset.on = on ? '1' : '0';
     $('dpLbl').textContent = on ? '닷패드 연결됨' : state === 'waiting' ? '닷패드 기다리는 중' : '닷패드 연결';
-    if (state === 'connected') speak('닷패드가 연결됐어요. 패닝으로 고르고 F1.');
-    if (state === 'waiting') speak('Dot Tunes에서 닷패드를 기다리는 중이에요.');
+    if (state === 'connected') announceNotice('닷패드가 연결됐어요. 패닝으로 고르고 F1.');
+    if (state === 'waiting') announceNotice('Dot Tunes에서 닷패드를 기다리는 중이에요.');
     if (state === 'ready') pushPads();
   },
   onDevices(devs) {
@@ -647,7 +733,7 @@ function openAssign(cfg,snap,existing=false) {
   if(devs.length<2)return;
   updateAssignOptions(devs,assigned[0]?.address,assigned[1]?.address);$('asErr').textContent='';
   assignBack=document.activeElement;assignThen=cfg;assignSnap=snap;assignExisting=existing;$('assign').hidden=false;syncModal();
-  speak(devs.length > 2 ? `닷패드가 ${devs.length}대예요. 1P와 2P를 맡을 닷패드를 골라 주세요.` : `1P는 ${devLabel(devs[0])}, 2P는 ${devLabel(devs[1])}. 바꾸려면 1P·2P 바꾸기를 누르세요.`);
+  announceNotice(devs.length > 2 ? `닷패드가 ${devs.length}대예요. 1P와 2P를 맡을 닷패드를 골라 주세요.` : `1P는 ${devLabel(devs[0])}, 2P는 ${devLabel(devs[1])}. 바꾸려면 1P·2P 바꾸기를 누르세요.`);
   showAssignment();
   setTimeout(() => { try { $('asStart').focus(); } catch (e) {} }, 30);
 }
@@ -667,7 +753,7 @@ function assignCommand(cmd) {
     const old=active.value,i=devs.findIndex(d=>d.address===old);
     active.value=devs[(i+(previous(cmd)?-1:1)+devs.length)%devs.length].address;
     if(active.value===other.value) other.value=old;
-    speak('1P '+a.selectedOptions[0].text+', 2P '+b.selectedOptions[0].text+'. F1 시작.');
+    announceNotice('1P '+a.selectedOptions[0].text+', 2P '+b.selectedOptions[0].text+'. F1 시작.');
   }
   showAssignment();
 }
@@ -702,10 +788,11 @@ $('list').addEventListener('focusin',e=>{const b=e.target.closest('[data-i]');if
 });
 $('setup').addEventListener('input', (e) => { const m = /^name(\d)$/.exec(e.target.id); if (m) setup.names[Number(m[1])] = e.target.value; });
 $('primary').addEventListener('click', () => { wakeAudio(); startGame(game); });
-$('menuBtn').addEventListener('click', () => { if (screen === 'play') leaveGame(); else open(parentScreen()); });
+$('menuBtn').addEventListener('click', () => { if (screen === 'play') showActions((session.currentMover()||session.seats[0]).id); else open(parentScreen()); });
 $('board').addEventListener('click', (e) => { const b = e.target.closest('[data-sq]'); if (b && session && !actionOwner && $('assign').hidden && $('result').hidden && Date.now() >= tagUntil) { wakeAudio(); hideIntro(); session.point(Number(b.dataset.sq)); } });
 $('pinwrap').addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b) command(b.dataset.cmd, b.dataset.seat); });
-$('actionList').addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b)actionItems[Number(b.dataset.action)]?.act();});
+$('actionList').addEventListener('focusin',e=>{const b=e.target.closest('[data-action]');if(b&&Number(b.dataset.action)!==actionIdx){actionIdx=Number(b.dataset.action);refreshActions(false,false);}});
+$('actionList').addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b){actionIdx=Number(b.dataset.action);actionItems[actionIdx]?.act();}});
 $('help').addEventListener('click', () => command('HELP'));
 $('read').addEventListener('click', () => command('STATUS'));
 $('undo').addEventListener('click', () => command('UNDO'));
@@ -716,13 +803,14 @@ $('sound').addEventListener('click', () => {
   soundOn = !soundOn; wakeAudio();
   $('sound').setAttribute('aria-pressed', String(soundOn)); $('sound').innerHTML = soundOn ? SVG_VOL : SVG_VOL_OFF;
   $('sound').setAttribute('aria-label', soundOn ? '음성 켜짐, 누르면 끔' : '음성 꺼짐, 누르면 켬');
-  if (soundOn) speak('음성을 켰어요.'); else if (window.TW_TTS) window.TW_TTS.stop();
+  if (soundOn) announceNotice('음성을 켰어요.'); else if (window.TW_TTS) window.TW_TTS.stop();
 });
 $('asSwap').addEventListener('click', () => { const a = $('asP1').value; $('asP1').value = $('asP2').value; $('asP2').value = a; $('asErr').textContent = ''; speak(`1P는 ${$('asP1').selectedOptions[0].text}, 2P는 ${$('asP2').selectedOptions[0].text}.`); showAssignment(); });
 $('asCancel').addEventListener('click', ()=>{closeAssign();pushPads();});
 $('asP1').addEventListener('change',showAssignment); $('asP2').addEventListener('change',showAssignment);
 $('asStart').addEventListener('click', confirmAssign);
 $('assign').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { closeAssign(); pushPads(); e.preventDefault(); } else if(/^F[1-4]$/.test(e.key)){e.preventDefault();assignCommand({F1:'SELECT',F2:'BACK',F3:'UP',F4:'DOWN'}[e.key]);} });
+$('result').addEventListener('focusin',e=>{const i=resultOptions().indexOf(e.target.id);if(i>=0&&i!==resultIdx){resultIdx=i;refreshResult();}});
 $('resultNext').addEventListener('click', advance);
 $('resultAgain').addEventListener('click', () => startGame(game));
 $('resultMenu').addEventListener('click', () => open(game.tgame !== undefined ? 'tboard' : 'menu'));
@@ -748,6 +836,7 @@ document.addEventListener('pointerdown', () => document.body.classList.remove('k
 
 // ---------- 시작 (새 판이 올라와도 하던 판을 이어 감) ----------
 function boot(saved = {}) {
+  applyPrefs();
   if (saved.setup) setup = saved.setup;
   if (saved.screen === 'play' && saved.snap && saved.game) startGame(saved.game, saved.snap);
   else open(TITLES[saved.screen] && (saved.screen !== 'tboard' || tournament) ? saved.screen : 'menu', true);
@@ -756,4 +845,4 @@ function boot(saved = {}) {
 const hot = window.claude?.hot;
 hot?.snapshot(() => ({ screen, setup, game, snap: screen === 'play' ? session?.snapshot() : null }));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});
-window.getDotpadFrame = () => (session ? (actionOwner?actionFrame().hex:session.render(session.seats[0]).hex) : menuFrame().hex); // 다른 닷 게임과 같은 점검용 함수
+window.getDotpadFrame = () => (session ? (actionOwner?actionFrame().hex:session.render(session.seats[0],{brailleMode:prefs.braille}).hex) : menuFrame().hex); // 다른 닷 게임과 같은 점검용 함수
