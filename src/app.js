@@ -58,7 +58,7 @@ function applyPrefs(){
 function updatePref(key){
   prefs[key]=typeof prefs[key]==='boolean'?!prefs[key]:key==='voice'?(prefs.voice==='tts'?'reader':'tts'):(prefs.braille==='english'?'korean':'english');
   store.set('dotchess-accessibility-v1',prefs);applyPrefs();braillePages={};
-  if(screen==='menu'){cancelAnimationFrame(raf);drawCastle(0);}
+  if(screen==='menu')drawCastle();
 }
 const savedCleared=store.get('dotchess-cleared',[]);
 const cleared=new Set(Array.isArray(savedCleared)?savedCleared:[]);
@@ -142,41 +142,93 @@ function glyphSvg(rows, cls = '') {
   rows.forEach((line, y) => [...line].forEach((ch, x) => { if (ch === '#') dots += `<circle cx="${x + 0.5}" cy="${y + 0.5}" r="0.42"/>`; }));
   return `<svg viewBox="0 0 7 7" class="glyph ${cls}" aria-hidden="true">${dots}</svg>`;
 }
-const SCENE_W = 76, SCENE_H = 46;
-const WINDOWS = [[36, 34, 4, 6], [16, 24, 2, 3], [58, 24, 2, 3], [30, 18, 2, 3], [44, 18, 2, 3], [37, 12, 2, 3], [37, 3, 2, 2]]; // 배운 말 여섯 + 컴퓨터에게 이기면 꼭대기
-const LIT_KEYS = [...LESSONS.map((l) => l.id), 'cpu'];
-function castleDot(x, y) {
-  const tower = (x0, x1, top) => x >= x0 && x <= x1 && y >= top && (y > top + 1 || (x - x0) % 2 === 0);
-  const roof = (cx, top, h) => y < top && y >= top - h && Math.abs(x - cx) <= (y - (top - h)) * 0.8;
-  if (y >= 40) return false;
-  return tower(12, 21, 20) || tower(54, 63, 20) || tower(27, 48, 13) || tower(21, 54, 28) || roof(16.5, 20, 6) || roof(58.5, 20, 6) || roof(37.5, 13, 7);
+// Original Dot Chess landscape: a layered hilltop castle, built from the
+// same pin-like dots as the game. Draw once per menu entry; no frame loop.
+const SCENE_W=168,SCENE_H=100;
+const LIT_KEYS=[...LESSONS.map(l=>l.id),'cpu'];
+const WINDOWS=[[37,51],[50,40],[62,27],[74,47],[87,38],[91,59],[62,46]];
+const hash=(x,y)=>((Math.imul(x+97,374761393)^Math.imul(y+41,668265263))>>>0)%997/997;
+const TOWERS=[
+  {x:30,w:13,top:48,roof:12,base:76,spire:true},
+  {x:42,w:15,top:38,roof:15,base:76,spire:true},
+  {x:56,w:13,top:25,roof:19,base:76,spire:true},
+  {x:69,w:13,top:46,roof:0,base:76,spire:false},
+  {x:80,w:14,top:36,roof:15,base:76,spire:true},
+  {x:89,w:12,top:55,roof:0,base:76,spire:false},
+];
+function castlePixel(x,y){
+  let value=null;
+  // Connecting curtain walls with crenellations.
+  if(x>=28&&x<=103&&y>=59&&y<=76&&(y>61||(x-28)%6<3))
+    value={roof:false,edge:x===28||y===62,light:x<66,stone:true};
+  for(const t of TOWERS){
+    const c=t.x+(t.w-1)/2,dx=x-t.x;
+    if(t.roof&&y>=t.top-t.roof&&y<t.top&&Math.abs(x-c)<=(y-(t.top-t.roof)+1)*((t.w+4)/(2*t.roof)))
+      value={roof:true,edge:Math.abs(x-c)>(y-(t.top-t.roof)+1)*((t.w+4)/(2*t.roof))-1.5,light:x<c};
+    if(dx>=0&&dx<t.w&&y>=t.top&&y<=t.base&&
+       (t.spire||y>t.top+2||dx%5<3))
+      value={roof:false,edge:dx<1||dx===t.w-1,light:x<c,stone:y%4!==t.top%4};
+    if(t.spire&&Math.abs(x-c)<1&&y>=t.top-t.roof-4&&y<t.top-t.roof)
+      value={roof:true,edge:true,light:true};
+  }
+  // Tall arched entry. The negative space makes the gate legible even in dots.
+  if(x>=60&&x<=68&&y>=65&&y<=76&&(y>=70||((x-64)**2+(y-70)**2<=20)))
+    value=null;
+  return value;
 }
-const skyStars = Array.from({ length: 46 }, (_, i) => ({ x: (i * 37 + 11) % SCENE_W, y: (i * 17 + 3) % 22, p: (i * 1.7) % 6.28 }));
-let raf = 0, lastCastleDraw=-1000;
-function drawCastle(t = 0) {
-  if(t && (t-lastCastleDraw<80 || !pageActive())){if(screen==='menu'&&!motionOff())raf=requestAnimationFrame(drawCastle);return;}
-  lastCastleDraw=t;
-  const cv = $('castle'), g = cv.getContext('2d'), s = cv.width / SCENE_W;
-  g.clearRect(0, 0, cv.width, cv.height);
-  const dot = (x, y, r, color, glow = 0) => { g.shadowBlur = glow; g.shadowColor = color; g.fillStyle = color; g.beginPath(); g.arc((x + 0.5) * s, (y + 0.5) * s, r * s, 0, 7); g.fill(); };
-  const moonX=56,moonY=8;
-  for(let y=2;y<15;y++)for(let x=49;x<64;x++){
-    if((x-moonX)**2+(y-moonY)**2<36 && (x-moonX-3)**2+(y-moonY+2)**2>27)dot(x,y,.31,'#D4B478');
+function drawCastle(){
+  const cv=$('castle'),g=cv.getContext('2d'),s=cv.width/SCENE_W;
+  g.clearRect(0,0,cv.width,cv.height);
+  const dot=(x,y,r,color,alpha=1)=>{
+    g.globalAlpha=Math.max(0,Math.min(1,alpha));g.fillStyle=color;g.beginPath();
+    g.arc((x+.5)*s,(y+.5)*s,r*s,0,Math.PI*2);g.fill();
+  };
+  // Crescent halo, star field and a distant mountain range.
+  for(let y=0;y<SCENE_H;y++)for(let x=0;x<SCENE_W;x++){
+    const n=hash(x,y),d=Math.hypot(x-32,y-24);
+    if(d<13){
+      const crescent=Math.hypot(x-36,y-20)>10.5;
+      if(crescent)dot(x,y,.37,n>.65?'#ead09a':'#c1a77b',.75+n*.22);
+      continue;
+    }
+    if(y<58&&n>.988)dot(x,y,n>.996?.28:.16,'#dce7fa',.28+n*.27);
+    const far=58+6*Math.sin(x*.085)+6*Math.cos(x*.048+1.8)+3*Math.sin(x*.23);
+    const mid=73+5*Math.sin(x*.09+1.5)+3*Math.cos(x*.17);
+    if(y>=far&&y<91&&n>.30)dot(x,y,.33,'#7283ba',.14+(y-far)*.003);
+    if(y>=mid&&n>.19)dot(x,y,.35,'#455d96',.36);
   }
-  for (const st of skyStars) if (!castleDot(st.x, st.y)) { g.globalAlpha = 0.35 + 0.5 * Math.abs(Math.sin(t / 900 + st.p)); dot(st.x, st.y, 0.16, '#F3F0E8'); }
-  g.globalAlpha = 1;
-  for (let y = 0; y < SCENE_H; y++) for (let x = 0; x < SCENE_W; x++) {
-    if (y >= 40) { if ((x + y) % 2 === 0) dot(x, y, 0.2, '#202A49'); } else if (castleDot(x, y)) dot(x, y, 0.36, (x+y)%7===0?'#6D779B':x<38?'#48577D':'#303B60');
+  // Rocky promontory and its subtle erosion pattern.
+  for(let y=74;y<SCENE_H;y++)for(let x=0;x<SCENE_W;x++){
+    const rim=74+Math.max(0,Math.abs(x-64)-27)*.48+2*Math.sin(x*.26);
+    if(y<rim||x<12||x>121)continue;
+    const fade=Math.max(0,1-(y-75)/35),n=hash(x+13,y+5);
+    if(n>.18)dot(x,y,.36,n>.86?'#6c82b0':'#273d64',fade*(.33+n*.38));
   }
-  WINDOWS.forEach(([wx, wy, w, h], i) => {
-    const lit = cleared.has(LIT_KEYS[i]);
-    g.globalAlpha = lit ? 0.85 + 0.15 * Math.sin(t / 300 + i) : 1;
-    for (let y = wy; y < wy + h; y++) for (let x = wx; x < wx + w; x++) dot(x, y, 0.4, lit ? '#F5E4B5' : '#0D1228', lit ? 9 : 0);
+  // Backlit stonework: roof seams, outer edges, masonry and warm windows.
+  for(let y=0;y<77;y++)for(let x=26;x<=103;x++){
+    const p=castlePixel(x,y);if(!p)continue;
+    const n=hash(x,y);
+    const color=p.edge?(p.light?'#b4b7b7':'#7889b2'):
+      p.roof?(p.light?'#7185ba':'#52658e'):
+      p.stone?(p.light?'#8e9fc7':'#596f9d'):(p.light?'#60779f':'#394d77');
+    dot(x,y,p.edge?.42:.36,color,.72+n*.24);
+  }
+  // Narrow arch windows; the seven progress lanterns remain linked to lessons.
+  for(const t of TOWERS){
+    for(let wy=t.top+8;wy<t.base-3;wy+=12){
+      const wx=Math.floor(t.x+(t.w-1)/2);
+      for(let dy=0;dy<5;dy++)for(let dx=-1;dx<=1;dx++)if(dy||dx===0)
+        dot(wx+dx,wy+dy,.42,'#10192c');
+    }
+    for(let x=t.x;x<t.x+t.w;x++)if(castlePixel(x,t.top+4))dot(x,t.top+4,.38,'#a2acd0',.83);
+  }
+  WINDOWS.forEach(([wx,wy],i)=>{
+    const lit=cleared.has(LIT_KEYS[i]);
+    for(let y=0;y<5;y++)for(let x=-1;x<=1;x++)if(y||x===0)
+      dot(wx+x,wy+y,.42,lit?'#f5d98d':'#1b2a46',1);
   });
-  g.globalAlpha = 1; g.shadowBlur = 0;
-  if (screen === 'menu' && !motionOff()) raf = requestAnimationFrame(drawCastle);
+  g.globalAlpha=1;
 }
-
 // ---------- 메뉴 화면 ----------
 // 목록 한 줄 = { glyph, en, title, desc, lit, act }. 모든 메뉴가 같은 모양이라 조작도 같다.
 const TITLES = { settings:'접근성 설정', guide:'점자 읽는 법', menu: '메뉴', tutorial:'기본 연습', special:'특수 규칙 배우기', specialPractice:'특수 규칙 연습', resume:'저장된 대국', newConfirm:'새 판 시작', lessons: '말 배우기', shape: '말 모양 익히기', pattern: '이동 방향 익히기', cpu: '컴퓨터와 한 판', tsetup: '대회 준비', tboard: '대회' };
@@ -277,8 +329,7 @@ function open(next, quiet) {
   $('menuBtn').hidden = next === 'menu';
   $('pinwrap').classList.remove('show'); $('pinToggle').setAttribute('aria-pressed','false');
   $('titleArt').hidden = next !== 'menu';syncModal();
-  cancelAnimationFrame(raf);
-  if (next === 'menu') drawCastle(0);
+  if (next === 'menu') drawCastle();
   if (next === 'lessons') { const firstDark = LESSONS.findIndex((l) => !cleared.has(l.id)); idx = firstDark < 0 ? 0 : firstDark; }
   refresh();
   if(!quiet)focusMenu();
@@ -368,7 +419,6 @@ function startGame(cfg, snap) {
   actionOwner=null; $('actions').hidden=true; tagUntil=0;
   lastSavedSnap=snap||null; braillePages={}; game = cfg; screen = 'play'; prevBoard = null; notice = {}; resultDone = false; quitArmed = 0;
   $('scene-menu').hidden = true; $('scene-play').hidden = false; $('result').hidden = true;syncModal();
-  cancelAnimationFrame(raf);
   for (const id of ['help', 'read', 'pinToggle', 'menuBtn']) $(id).hidden = false;
   $('undo').hidden = cfg.allowUndo === false;
   $('primary').hidden = cfg.tgame !== undefined;
