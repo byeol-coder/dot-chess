@@ -41,7 +41,9 @@ try{
  await key('KeyFunction1');assert.match(status(),/룩 배우기/);
  await key('KeyFunction1');for(let i=0;i<4;i++)await key('KeyFunction3');await key('KeyFunction1');assert.match(status(),/룩 a1에서 a5/);
  await key('KeyFunction2');assert.equal(get('actions').hidden,false);
- await key('PanningLeft');await key('KeyFunction1');assert.match(title(),/말 배우기/);
+ await key('PanningRight');await key('KeyFunction1');assert.match(status(),/전체판/);const overview=window.getDotpadFrame();
+ await key('KeyFunction2');await key('PanningRight');await key('KeyFunction1');assert.match(status(),/확대판/);assert.notEqual(window.getDotpadFrame(),overview);
+ await key('KeyFunction2');await key('PanningLeft');await key('KeyFunction1');assert.match(title(),/말 배우기/);
  await key('KeyFunction2');await key('PanningRight');await key('PanningRight');await key('KeyFunction1');await key('KeyFunction1');
  assert.match(status(),/컴퓨터와 한 판/);
  for(let i=0;i<4;i++)await key('PanningRight');await key('KeyFunction1');

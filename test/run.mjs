@@ -1,7 +1,7 @@
 // node test/run.mjs
 import assert from 'node:assert/strict';
 import { parseFen, perft, legalMoves, status, sqIndex, toFen, START_FEN } from '../src/chess.js';
-import { renderFrame, toDtmsHex, fromDtmsHex, renderLessonPattern, renderGlyphFrame } from '../src/tactile.js';
+import { renderFrame, toDtmsHex, fromDtmsHex, renderLessonPattern, renderGlyphFrame, renderZoomFrame, PIECE_SHAPES, zoomRegion, fromViewPos } from '../src/tactile.js';
 import { Session } from '../src/session.js';
 import { Tutorial } from '../src/tutorial.js';
 import { LESSONS } from '../src/lessons.js';
@@ -23,7 +23,7 @@ test('규칙: 표준 검증 국면 4종의 경우의 수, 체크메이트·스�
   assert.equal(status(parseFen('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')).reason, 'stalemate');
 });
 
-test('촉각 화면: 말이 점자 글자로 나오고, 상대 말 앞에 6점, 커서 줄, 차례 줄', () => {
+test('촉각 화면: 말이 점자 글자로 나오고, 상대 말 앞에 6점, 네 끝점 커서, 차례 줄', () => {
   const s = parseFen();
   const f = renderFrame({ board: s.board, side: 'w', focus: sqIndex('a1'), myTurn: true });
   // a1 흰 룩(r = 1·2·3·5점): 칸 왼쪽 위가 (2,35), 글자는 x 5~6, y 36~38
@@ -32,12 +32,12 @@ test('촉각 화면: 말이 점자 글자로 나오고, 상대 말 앞에 6점, 
   // a8 검은 룩: 같은 글자 + 앞에 6점
   assert.deepEqual([[5, 1], [5, 2], [5, 3], [6, 2]].map(([x, y]) => pin(f, x, y)), [1, 1, 1, 1]);
   assert.equal(pin(f, 3, 3), 1);
-  assert.deepEqual([35, 36, 37, 38, 39].map((y) => pin(f, 8, y)), [1, 1, 0, 1, 1]);
-  assert.equal(pin(f,7,35),1);assert.equal(pin(f,7,39),1); // ㄱ자 두 모서리
+  assert.deepEqual([35, 36, 37, 38, 39].map((y) => pin(f, 8, y)), [1, 0, 0, 0, 1]);
+  assert.equal(pin(f,2,35),1);assert.equal(pin(f,2,39),1); // 네 끝점
   assert.equal(pin(f, 59, 0) + pin(f, 59, 39), 2);     // 내 차례 줄
   assert.equal(pin(f, 0, 2), 1);                        // 줄 눈금
   // 점자 줄 간격: 말이 있는 줄 사이(세로 4·5번째 핀 줄)는 커서 줄 말고는 비어 있다
-  for (let x = 0; x < 59; x++) if (x !== 8 && x !== 7) assert.equal(pin(f, x, 34) + pin(f, x, 39), 0, 'x=' + x);
+  for (let x = 0; x < 59; x++) if (x !== 8 && x !== 2) assert.equal(pin(f, x, 34) + pin(f, x, 39), 0, 'x=' + x);
   // 검은 쪽에서 보면 뒤집혀서 자기 말이 아래에 온다
   const fb = renderFrame({ board: s.board, side: 'b', focus: -1 });
   assert.equal(pin(fb, 3, 38), 0); assert.equal(pin(fb, 3, 3), 1);
@@ -194,7 +194,7 @@ test('커서·선택/공격 핀은 점자 글자 영역과 분리',()=>{
  for(let y=0;y<40;y++) for(let x=0;x<60;x++){
    if(x>=2&&x<=57&&[3,4].includes((x-2)%7)&&[1,2,3].includes(y%5))assert.equal(pin(bare,x,y),pin(mark,x,y));
  }
- assert.equal(pin(mark,2,30),1);assert.equal(pin(mark,2,34),1);
+ assert.equal(pin(mark,3,31),1);assert.equal(pin(mark,3,33),1);
 });
 test('점자 메뉴 영문 이름과 숫자·좌표 20칸 이내',()=>{
  assert.deepEqual(latin('pawn'),[15,1,58,29]);assert.equal(toHex(latin('2 knight shape')).length,40);
@@ -218,4 +218,53 @@ test('초보자 기본 연습: 닷패드 6키만으로 탐색·선택·취소·�
  assert.equal(t.render().hex.length,600);assert.equal(t.render().textHex.length,40);
  assert.equal(t.handle('SELECT'),'lessons');
 });
+
+test('확대판: 모든 말의 6×6 부호 다름, 네 ㄱ자 커서 12핀, 말과 두 핀 열 간격',()=>{
+ const q=sqIndex('a1'), board=Array(64).fill(null);
+ const shapes=new Set(), signatures=[];
+ for(const piece of ['p','r','n','b','q','k','star']){
+  const collect=piece==='star';board[q]=collect?'p':piece.toUpperCase();
+  const bare=renderZoomFrame({board,side:'w',focus:q,collect});
+  const empty=renderZoomFrame({board:Array(64).fill(null),side:'w',focus:q});
+  const delta=[];for(let i=0;i<2400;i++)if(bare[i]!==empty[i])delta.push(i);
+  assert.equal(delta.length,PIECE_SHAPES[piece].join('').split('#').length-1);
+  assert.equal(delta.every(i=>i%60>=6&&i%60<=11&&Math.floor(i/60)>=32&&Math.floor(i/60)<=37),true);
+  assert.equal(delta.every(i=>empty[i]===0),true);shapes.add(delta.join(','));signatures.push(delta);
+  const cursor=[];for(let y=30;y<40;y++)for(let x=2;x<16;x++)if(pin(empty,x,y))cursor.push([x,y]);
+  assert.equal(cursor.length,12);
+  for(const i of delta)for(const [x,y] of cursor)assert.ok(Math.max(Math.abs(i%60-x),Math.abs(Math.floor(i/60)-y))>=3);
+ }
+ assert.equal(shapes.size,7);
+ for(let i=0;i<signatures.length;i++)for(let j=i+1;j<signatures.length;j++){
+  const a=signatures[i],b=signatures[j];assert.ok(a.filter(v=>!b.includes(v)).length+b.filter(v=>!a.includes(v)).length>=5);
+ }
+});
+test('확대판: 64칸·흑백 방향·구역 이동, 전체판 전환은 커서/체스 상태 변경 없음',()=>{
+ const s=new Session({kind:'pvp'}),w=s.seat('P1'),b=s.seat('P2');
+ for(const side of ['w','b'])for(let sq=0;sq<64;sq++){
+  const region=zoomRegion(side,sq),frame=renderZoomFrame({board:s.state.board,side,focus:sq});
+  assert.equal(frame.length,2400);assert.ok([0,4].includes(region.col)&&[0,4].includes(region.row));
+  const row=side==='w'?(sq>>3):7-(sq>>3),col=side==='w'?(sq&7):7-(sq&7);
+  assert.equal(fromViewPos(side,col,row),sq);
+  const x=2+(col-region.col)*14,y=(row-region.row)*10;
+  for(const [dx,dy] of [[0,0],[13,0],[0,9],[13,9]])assert.equal(pin(frame,x+dx,y+dy),1);
+ }
+ w.focus=sqIndex('d2');const out=s.handle('P1','RIGHT');
+ assert.match(out.say,/오른쪽 구역/);assert.equal(w.focus,sqIndex('e2'));
+ const old=s.render(w).hex,fen=toFen(s.state);
+ assert.match(s.handle('P1','ZOOM').say,/전체판/);assert.equal(w.view,'overview');assert.equal(b.view,'zoom');
+ assert.notEqual(s.render(w).hex,old);assert.equal(w.focus,sqIndex('e2'));assert.equal(toFen(s.state),fen);
+ s.handle('P1','ZOOM');assert.equal(s.render(w).hex,old);
+ assert.equal(Session.restore(s.snapshot()).seat('P1').view,'zoom');
+});
+test('확대판 선택/상대/이동 표시가 말·커서 부호에 침범하지 않음',()=>{
+ const board=Array(64).fill(null),q=sqIndex('e2'),op=sqIndex('f2'),t=sqIndex('e3');
+ board[q]='P';board[op]='n';
+ const f=renderZoomFrame({board,side:'w',focus:q,selected:q,targets:[t,op]});
+ assert.equal(pin(f,3,23),1);assert.equal(pin(f,3,26),1);
+ assert.equal(pin(f,28,24),1);assert.equal(pin(f,28,25),1);
+ assert.equal(pin(f,17,25),1);
+ for(const x of [8,9])for(const y of [14,15])assert.equal(pin(f,x,y),1);
+});
+
 console.log(`\n모두 통과: ${n}개`);
