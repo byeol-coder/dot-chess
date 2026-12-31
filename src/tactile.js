@@ -1,9 +1,9 @@
-// 닷 체스 — 닷패드(60×40 핀) 촉각 화면. 말을 그림이 아니라 «점자 글자»로 낸다 — 점자를 읽는 손끝이면 바로 알 수 있게.
+// 닷 체스 — 닷패드(60×40 핀): 8×8 점자 전체판 + 4×4 모양 확대판.
 //
 //   한 칸 = 가로 7핀 × 세로 5핀, 판은 x 2~57.   칸 안:  [0 빈칸][1 상대 표시][2 빈칸][3·4 점자 글자][5 빈칸][6 커서 줄]
 //   말 글자(영어 점자): 폰 p · 룩 r · 나이트 n · 비숍 b · 퀸 q · 킹 k   (세로 1~3번째 핀 줄, 위아래 한 줄씩 비움 = 점자 줄 간격)
 //   내 말   = 글자만            상대 말 = 글자 앞에 6점(⠠)            별 = 여섯 점 모두(⠿)
-//   커서 = 오른쪽 위·아래ㄱ자 모서리(가운데 빈칸), 선택 원점 = 왼쪽 위·아래 두 점, 갈 곳 = 점 하나
+//   전체판 커서 = 네 끝점, 선택 원점 = 왼쪽 가운데 두 점, 갈 곳 = 점 하나
 //   x 0     = 줄(랭크)마다 눈금 점 하나     x 59 = 내 차례일 때 올라오는 긴 세로줄
 // 각자 자기 말이 아래쪽에 오도록 돌려서 낸다. 점자 표기와 손끝 구별은 실제 기기 검수가 필요하다.
 import { sideOf } from './chess.js';
@@ -39,14 +39,63 @@ export function renderFrame({ board, side, focus = -1, targets = [], selected = 
     } else if (targetSet.has(sq)) set(x + 3, y + 2);
     // 말 점자(x+3~4, y+1~3)와 겹치지 않는 표시. 상대 6점(x+1,y+3)도 유지.
     if (p && targetSet.has(sq)) set(x, y + 2);
-    if (sq === selected) { set(x, y); set(x, y + 4); }
+    if (sq === selected) { set(x+1, y + 1); set(x+1, y + 3); }
     if (sq === focus) {
-      for (const [dx, dy] of [[5,0],[6,0],[6,1],[6,3],[6,4],[5,4]]) set(x + dx, y + dy);
+      for (const [dx, dy] of [[0,0],[6,0],[0,4],[6,4]]) set(x + dx, y + dy);
     }
   }
   for (let row = 0; row < 8; row++) set(0, row * CELL_H + 2);
   if (myTurn) for (let y = 0; y < PAD_H; y++) set(59, y);
   return frame;
+}
+
+// 확대판: 칸당 14×10, 말 6×6, 네 ㄱ자 모서리와 말 사이 최소 두 핀 열.
+// 같은 촉각 부호를 말 배우기에도 사용. 색은 실루엣과 별도인 오른쪽 두 점.
+export const PIECE_SHAPES = {
+  p: ['..##..','.####.','..##..','..##..','.####.','######'],
+  r: ['##..##','######','.####.','.####.','.####.','######'],
+  n: ['..###.','.####.','#####.','##.##.','...##.','.#####'],
+  b: ['...#..','..##..','.##.#.','.####.','..##..','######'],
+  q: ['#.#..#','#.#..#','######','..##..','.####.','######'],
+  k: ['..##..','######','..##..','######','.####.','######'],
+  star: ['..##..','#.##.#','.####.','.####.','#.##.#','..##..'],
+};
+export function zoomRegion(side, focus) {
+  const {col,row}=viewPos(side,focus<0?0:focus);
+  return {col:Math.floor(col/4)*4,row:Math.floor(row/4)*4};
+}
+export function zoomRegionLabel(side, focus) {
+  const {col,row}=zoomRegion(side,focus);
+  return (row===0?'위':'아래')+'쪽 '+(col===0?'왼쪽':'오른쪽')+' 구역';
+}
+export function renderZoomFrame({board,side,focus=-1,targets=[],selected=-1,myTurn=false,collect=false}) {
+  const frame=new Uint8Array(PAD_W*PAD_H);
+  const set=(x,y)=>{frame[y*PAD_W+x]=1;};
+  const region=zoomRegion(side,focus), targetSet=new Set(targets);
+  for(let vr=0;vr<4;vr++)for(let vc=0;vc<4;vc++){
+    const sq=fromViewPos(side,region.col+vc,region.row+vr);
+    const x=2+vc*14,y=vr*10,p=board[sq],opponent=p&&sideOf(p)!==side;
+    if(p){
+      const rows=PIECE_SHAPES[collect&&opponent?'star':p.toLowerCase()];
+      rows.forEach((line,dy)=>[...line].forEach((v,dx)=>{if(v==='#')set(x+4+dx,y+2+dy);}));
+      if(opponent&&!collect){set(x+12,y+4);set(x+12,y+5);}
+      if(targetSet.has(sq))set(x+1,y+5);
+    }else if(targetSet.has(sq)){
+      for(const dx of [6,7])for(const dy of [4,5])set(x+dx,y+dy);
+    }
+    if(sq===selected){set(x+1,y+3);set(x+1,y+6);}
+    if(sq===focus){
+      for(const [dx,dy,sx,sy] of [[0,0,1,1],[13,0,-1,1],[0,9,1,-1],[13,9,-1,-1]]){
+        set(x+dx,y+dy);set(x+dx+sx,y+dy);set(x+dx,y+dy+sy);
+      }
+    }
+  }
+  for(let r=0;r<4;r++)set(0,r*10+4);
+  if(myTurn)for(let y=0;y<PAD_H;y++)set(59,y);
+  return frame;
+}
+export function renderBoardView(opts){
+  return opts.view==='overview'?renderFrame(opts):renderZoomFrame(opts);
 }
 
 // DTMS: 2×4 점자 칸 단위, 칸 하나 = 1바이트, 비트 번호 = lx*4 + ly → 300바이트 = hex 600자 (host 의 encodeGrid 와 같다)
@@ -80,19 +129,19 @@ export function renderGlyphFrame(rows) {
   return frame;
 }
 
-// 7×7 이동 연습판. 중앙 말은 6점 셀, 이동 가능한 칸은 2×2 점, 폰의 공격 칸은 세로 2점.
+// 7×7 이동 지도. 중앙의 실전 확대 모양과 이동 표시를 분리한다.
 export function renderLessonPattern(piece) {
   const frame = new Uint8Array(PAD_W*PAD_H);
   const set = (x,y) => { if(x>=0&&x<PAD_W&&y>=0&&y<PAD_H) frame[y*PAD_W+x]=1; };
   const cx=30, cy=20;
-  const dots=DOTS[piece] || [];
-  for(const d of dots) set(cx+(d>3?1:0),cy-1+(d-1)%3);
+  const shape=PIECE_SHAPES[piece] || [];
+  shape.forEach((line,dy)=>[...line].forEach((v,dx)=>{if(v==='#')set(cx-3+dx,cy-3+dy);}));
   for(let dy=-3;dy<=3;dy++) for(let dx=-3;dx<=3;dx++) {
     if(!dx&&!dy) continue;
     const ax=Math.abs(dx),ay=Math.abs(dy);
     const target = piece==='p' ? dx===0&&(dy===-1||dy===-2) : piece==='r' ? !dx||!dy : piece==='b' ? ax===ay : piece==='n' ? ax*ay===2 : piece==='q' ? !dx||!dy||ax===ay : Math.max(ax,ay)===1;
     const attack=piece==='p'&&ax===1&&dy===-1;
-    const x=cx+dx*7,y=cy+dy*5;
+    const x=cx-1+dx*7,y=cy-1+dy*5;
     if(target) { set(x,y);set(x+1,y);set(x,y+1);set(x+1,y+1); }
     if(attack) { set(x,y);set(x,y+1); }
   }
