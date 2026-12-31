@@ -284,12 +284,13 @@ function open(next, quiet) {
   if (!quiet) speak(`${next === 'menu' ? '닷 체스. ' : ''}${TITLES[next]}. 패닝으로 고르고 F1. ${itemLabel(items[idx])}`);
 }
 
+function menuCaption(){if(screen==='tutorial'){const pos=['explore','select','cancel','selectAgain','move'].indexOf(tutorial.stage);return pos<0?'기본 연습 · 완료':'기본 연습 · '+(pos+1)+'/5';}if(screen==='specialPractice')return '특수 규칙 연습 · '+specialTutorial.lesson.title;return TITLES[screen]+' · '+(idx+1)+'/'+items.length+' · '+items[idx].title;}
 function focusMenu(){ $('list').children[idx]?.querySelector?.('button')?.focus({preventScroll:true}); }
 function refresh(say) {
   const hadFocus=!!document.activeElement?.closest?.('#list [data-i]');
   items = buildItems();
   idx = Math.min(idx, items.length - 1);
-  $('menuTitle').textContent = `${TITLES[screen]} · ${idx+1}/${items.length} · ${items[idx].title}`;
+  $('menuTitle').textContent = menuCaption();
   $('list').innerHTML = items.map((it, i) => `<li><button type="button" class="node ${it.lit ? 'lit' : ''} ${i === idx ? 'cursor' : ''}" data-i="${i}" aria-current="${i===idx?'true':'false'}" aria-label="${esc(itemLabel(it))}">
       <span class="lantern">${glyphSvg(it.glyph)}</span>
       <span class="card"><small>${esc(it.en)}</small><b class="${screen === 'tboard' ? 'plain' : ''}">${esc(it.title)}</b><span>${esc(it.desc)}</span></span></button></li>`).join('');
@@ -784,7 +785,7 @@ document.addEventListener('keydown',trapTab,true);
 $('list').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { wakeAudio(); idx = Number(b.dataset.i); items[idx].act(); } });
 $('list').addEventListener('focusin',e=>{const b=e.target.closest('[data-i]');if(!b)return;idx=Number(b.dataset.i);
   for(const el of $('list').querySelectorAll?.('[data-i]')||[]){el.classList.toggle('cursor',el===b);el.setAttribute('aria-current',String(el===b));}
-  $('menuTitle').textContent=`${TITLES[screen]} · ${idx+1}/${items.length} · ${items[idx].title}`;pushPads();
+  $('menuTitle').textContent=menuCaption();pushPads();
 });
 $('setup').addEventListener('input', (e) => { const m = /^name(\d)$/.exec(e.target.id); if (m) setup.names[Number(m[1])] = e.target.value; });
 $('primary').addEventListener('click', () => { wakeAudio(); startGame(game); });
