@@ -13,7 +13,9 @@ for(const id of ['assign','actions','result','intro'])get(id).hidden=true;
 globalThis.document={getElementById:get,body:new Element(),addEventListener(){}};
 globalThis.window={TW_TTS:{speak(){},stop(){}}};
 globalThis.location={href:'https://mock.test/',search:''};
-globalThis.localStorage={getItem:()=>null,setItem(){}};
+const disk=new Map();
+globalThis.localStorage={getItem:k=>disk.get(k)??null,setItem(k,v){disk.set(k,v);}};
+const saves=()=>JSON.parse(disk.get('dotchess-saves-v1')||'{}');
 globalThis.matchMedia=()=>({matches:true});
 globalThis.requestAnimationFrame=()=>0;globalThis.cancelAnimationFrame=()=>{};
 let source,devices=[{address:'p1',name:'Mock 1',graphicCols:30,graphicLines:10,brailleCells:20}],frames=[];
@@ -49,7 +51,30 @@ try{
  for(let i=0;i<4;i++)await key('PanningRight');await key('KeyFunction1');
  await key('KeyFunction3');await key('KeyFunction3');await key('KeyFunction1');assert.match(status(),/폰 e2에서 e4/);
  console.log('PASS: 1대 가상 장치 키만으로 기본 연습 완료 → 룩 외형/이동판 → 룩 별 잡기 → F2 메뉴 → CPU e2~e4');
+ const savedCPU=saves().cpu;assert.ok(savedCPU);assert.equal(savedCPU.moves,2);
  await key('KeyFunction2');await key('PanningLeft');await key('KeyFunction1');
+ assert.match(get('list').innerHTML,/저장된 대국 이어하기/);
+ // 메뉴에서 가장 최근 저장판을 F1로 복구, 동일 FEN 및 핀 상태.
+ await key('PanningLeft');await key('KeyFunction1');assert.match(title(),/저장된 대국/);
+ await key('KeyFunction1');assert.match(status(),/저장된 판을 불러왔어요/);
+ assert.equal(JSON.parse(saves().cpu.snap).fen,JSON.parse(savedCPU.snap).fen);
+ await key('KeyFunction2');await key('PanningLeft');await key('KeyFunction1');
+ // 기존 CPU 판을 덮어쓰지 않고 새 판 확인 화면 취소
+ await key('PanningRight');await key('PanningRight');await key('KeyFunction1');await key('KeyFunction1');
+ assert.match(title(),/새 판 시작/);assert.match(get('list').innerHTML,/저장된 판 이어하기/);
+ await key('KeyFunction2');await key('KeyFunction2');
+ assert.equal(JSON.parse(saves().cpu.snap).fen,JSON.parse(savedCPU.snap).fen);
+ // 특수 규칙은 독립적인 실습, 기존 CPU 저장을 건드리지 않는다
+ for(let i=0;i<5;i++)await key('PanningRight');await key('KeyFunction1');
+ assert.match(title(),/특수 규칙 배우기/);await key('KeyFunction1');assert.match(title(),/특수 규칙 연습/);
+ for(const k of ['KeyFunction1','PanningRight','KeyFunction1'])await key(k);
+ assert.match(get('list').innerHTML,/체크 피하기 완료/);
+ await key('KeyFunction1');assert.match(get('list').innerHTML,/킹 쪽 캐슬링/);
+ for(const k of ['KeyFunction1','PanningRight','PanningRight','KeyFunction1'])await key(k);
+ assert.match(get('list').innerHTML,/킹 쪽 캐슬링 완료/);
+ await key('KeyFunction2');await key('KeyFunction2');
+ assert.equal(JSON.parse(saves().cpu.snap).fen,JSON.parse(savedCPU.snap).fen);
+ console.log('PASS: 자동 저장, 이어하기, 기존 저장 덮어쓰기 방지, 특수 규칙 체크·캐슬링 키 실습');
  devices.push({address:'p2',name:'Mock 2',graphicCols:30,graphicLines:10,brailleCells:20});
  source.emit('devices',{devices});await wait(10);
  for(let i=0;i<3;i++)await key('PanningRight');
@@ -63,5 +88,31 @@ try{
  assert.ok(frames.some(f=>f.TARGETS?.includes('p1'))&&frames.some(f=>f.TARGETS?.includes('p2')));
  assert.ok(frames.every(f=>f.GRAPHIC_HEX.length===600&&f.TEXT_HEX.length===40));
  console.log('PASS: 2대 가상 장치 F1 배정·흑백 독립 입력·개별 600/40 hex 송신');
+ const savedPVP=saves().pvp;assert.equal(savedPVP.moves,2);assert.equal(JSON.parse(savedPVP.snap).fen.split(' ')[1],'w');
+ // 새 모듈 인스턴스/DOM으로 페이지 재시작을 모사, 저장소는 그대로 유지
+ elements.clear();for(const id of ['assign','actions','result','intro'])get(id).hidden=true;
+ await import('../src/app.js?reload=1');await wait(120);
+ assert.match(get('list').innerHTML,/저장된 대국 이어하기/);
+ await key('PanningLeft');await key('KeyFunction1');await key('KeyFunction1');
+ assert.equal(get('assign').hidden,false);await key('KeyFunction1');await wait(2350);
+ assert.match(status(),/저장된 판을 불러왔어요/);
+ assert.equal(JSON.parse(saves().pvp.snap).fen,JSON.parse(savedPVP.snap).fen);
+ assert.equal(JSON.parse(saves().cpu.snap).fen,JSON.parse(savedCPU.snap).fen);
+ console.log('PASS: 페이지 재시작 후 2대 재배정·대국 복구·CPU 판 별도 보존');
+ // 대회는 일반 2인전과 다른 슬롯을 사용하고 중단 후 경기 그대로 이어간다.
+ await key('KeyFunction2');await key('PanningLeft');await key('KeyFunction1');
+ for(let i=0;i<4;i++)await key('PanningRight');await key('KeyFunction1');
+ assert.match(title(),/대회 준비/);
+ await key('PanningRight');await key('PanningRight');await key('KeyFunction1');
+ assert.match(title(),/대회/);await key('KeyFunction1');await wait(2350);
+ await key('KeyFunction1','p1');await key('KeyFunction3','p1');await key('KeyFunction1','p1');
+ const tour=saves().tournament;assert.equal(tour.moves,1);assert.ok(tour.cfg.tid);assert.equal(tour.cfg.allowUndo,false);
+ await key('KeyFunction2','p2');await key('PanningLeft','p2');await key('KeyFunction1','p2');
+ assert.match(title(),/대회/);assert.match(get('list').innerHTML,/이어서 두기/);
+ await key('KeyFunction1');await wait(2350);assert.match(status(),/저장된 판을 불러왔어요/);
+ assert.equal(JSON.parse(saves().tournament.snap).fen,JSON.parse(tour.snap).fen);
+ assert.equal(JSON.parse(saves().pvp.snap).fen,JSON.parse(savedPVP.snap).fen);
+ console.log('PASS: 대회 중단 후 같은 경기와 차례 복구, 일반 2인전 별도 저장');
+
  process.exit(0);
 }catch(e){console.error(e);process.exit(1);}
