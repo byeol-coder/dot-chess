@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>닷 체스 · DOT CHESS</title>
-<meta name="claude:search" content="닷패드로 하는 촉각 체스 게임. 말 여섯 가지를 하나씩 배우고, 컴퓨터와 두거나 닷패드 2대로 친구와 두고, 여럿이 리그전 대회를 연다. 방향키와 Enter, F1~F4 또는 닷패드 키로 조작하며 말은 닷패드에 점자 글자로 나온다. 점자 디스플레이용 체스, 시각장애 학생 체스 대회, 밤의 성과 명조 제목의 판타지 분위기.">
-<script src="https://dot-games-host.vercel.app/tts.js"></script>
+<meta name="claude:search" content="닷패드로 하는 촉각 체스 게임. 말 여섯 가지를 하나씩 배우고, 컴퓨터와 두거나 닷패드 2대로 친구와 두고, 여럿이 리그전 대회를 연다. 방향키와 Enter, F1~F4 또는 닷패드 키로 조작하며 4×4 촉각 확대판과 8×8 점자 전체판, 20셀 상태줄로 플레이한다. 점자 디스플레이용 체스, 시각장애 학생 체스 대회, 밤의 성과 명조 제목의 판타지 분위기.">
+<script defer src="https://dot-games-host.vercel.app/tts.js"></script>
 <style>
 /*__CSS__*/
 </style>
@@ -22,7 +22,7 @@
       <h1 class="logo">닷 체스</h1>
       <hr class="rule">
     </div>
-    <div class="status" data-turn="none"><span class="dot" aria-hidden="true"></span><span id="menuTitle"></span></div>
+    <div class="status" data-turn="none"><span class="dot" aria-hidden="true"></span><span id="menuTitle" role="status" aria-live="polite"></span></div>
     <div class="setup" id="setup" hidden></div>
     <div class="standings-wrap" id="standingsWrap" hidden><table class="standings" id="standings"></table></div>
     <canvas id="lessonVisual" width="360" height="240" role="img" aria-label="말 모양 또는 이동 방향 촉각 미리보기" hidden></canvas>
@@ -61,10 +61,10 @@
 
 <div class="assign" id="assign" hidden>
   <div class="assign-card" role="dialog" aria-modal="true" aria-labelledby="assignTitle" aria-describedby="assignDesc">
-    <h2 id="assignTitle">닷패드 배정</h2>
-    <p id="assignDesc">흰 말은 1P 닷패드, 검은 말은 2P 닷패드예요. 시작하면 각 닷패드 점자 줄에 1P, 2P가 나와요.</p>
-    <div class="assign-row"><span class="tag p1" aria-hidden="true">1P</span><select id="asP1" class="btn" aria-label="1P 닷패드"></select></div>
-    <div class="assign-row"><span class="tag p2" aria-hidden="true">2P</span><select id="asP2" class="btn" aria-label="2P 닷패드"></select></div>
+    <h2 id="assignTitle">닷패드·모나크 배정</h2>
+    <p id="assignDesc">흰 말은 1P, 검은 말은 2P예요. 닷패드 점자 줄 또는 모나크 오른쪽 영역에서 자리를 확인하세요.</p>
+    <div class="assign-row"><span class="tag p1" aria-hidden="true">1P</span><select id="asP1" class="btn" aria-label="1P 촉각 기기"></select></div>
+    <div class="assign-row"><span class="tag p2" aria-hidden="true">2P</span><select id="asP2" class="btn" aria-label="2P 촉각 기기"></select></div>
     <div class="assign-err" id="asErr" role="alert"></div>
     <div class="assign-actions">
       <button id="asSwap" class="btn" type="button">1P·2P 바꾸기</button>
