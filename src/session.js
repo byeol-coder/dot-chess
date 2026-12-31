@@ -9,7 +9,7 @@
 // PREV/NEXT는 보조 순차 선택, STATUS·BOARD·HELP는 게임 메뉴에서도 접근할 수 있다.
 // 음성은 다른 닷 게임처럼 스피커 하나로 함께 듣는다(체스에는 숨길 정보가 없다). 문구는 짧게.
 import { parseFen, toFen, legalMoves, makeMove, status, positionKey, sqName, sideOf, START_FEN } from './chess.js';
-import { renderBoardView, toDtmsHex, viewPos, fromViewPos, zoomRegionLabel } from './tactile.js';
+import { renderBoardView, toDtmsHex, viewPos, fromViewPos, zoomRegionLabel, renderGlyphFrame, PIECE_SHAPES } from './tactile.js';
 import { chooseMove } from './ai.js';
 import { lessonById } from './lessons.js';
 import { BR, coord, letter, toHex, latin, br } from './braille.js';
@@ -91,7 +91,7 @@ export class Session {
     }
     if (cmd === 'STATUS') { this._tell(this._statusText(seat, st)); return this._flush(); }
     if (cmd === 'BOARD') { this._tell(this._boardText()); return this._flush(); }
-    if (cmd === 'HELP') { this._tell(`${this.lesson ? this.lesson.rule + ' ' : ''}패닝 좌우, F3 위, F4 아래로 탐색. F1로 선택하고 이동해요. F2는 취소 또는 게임 메뉴. 메뉴에서 4 곱하기 4 확대판과 8 곱하기 8 전체판을 전환해요. 양쪽 패닝은 현황 안내.`); return this._flush(); }
+    if (cmd === 'HELP') { this._tell(`${this.lesson ? this.lesson.rule + ' ' : ''}패닝 좌우, F3 위, F4 아래로 탐색. F1로 선택하고 이동해요. F2는 취소 또는 게임 메뉴. 메뉴에서 4 곱하기 4 확대판과 8 곱하기 8 전체판을 전환해요. 대국은 자동 저장되고 저장하고 메뉴로에서 나갈 수 있어요. 양쪽 패닝은 현황 안내.`); return this._flush(); }
     if (cmd === 'UNDO') return this._undo();
     // 상대 차례라도 자기 판을 탐색할 수 있다. 말 선택/이동은 자기 차례에만 가능.
     if (DIRECTIONS[cmd]) {
@@ -313,7 +313,7 @@ export class Session {
   // opts.tagOnly: 자리 확인 중(점자 줄에 1P / 2P 만), opts.notice: «지금은 상대 차례»를 잠깐 띄우는 중
   render(seat, opts = {}) {
     const mine = this.currentMover() === seat;
-    const frame = renderBoardView({
+    const frame = seat.phase==='promo'&&!opts.tagOnly ? renderGlyphFrame(PIECE_SHAPES[PROMO[seat.promoIdx]]) : renderBoardView({
       view:seat.view,
       board: this.state.board, side: seat.side, focus: seat.focus, collect: this.collect,
       selected: seat.phase === 'pick' ? -1 : seat.from, targets: seat.phase === 'pick' ? [] : seat.targets, myTurn: mine && !this.paused && !opts.tagOnly,
