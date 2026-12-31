@@ -417,3 +417,65 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
   .large-board .stage #scene-play .board-wrap,.large-board.large-text .stage #scene-play .board-wrap{--side:min(100cqw - 34px,100cqh - 28px,760px);}
   .large-text:not(.large-board) .stage #scene-play .board-wrap{--side:min(100cqw - 34px,100cqh - 28px,520px);}
 }
+
+/* Compact game lobby. The original castle is retained as a small brand
+   illustration; all modes are equal, readable controls in reading order. */
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]){
+  justify-content:safe center;gap:12px;padding:10px 8px 12px;overflow-x:hidden;
+}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .path{
+  --menu-cols:2;display:grid;grid-template-columns:repeat(var(--menu-cols),minmax(0,1fr));gap:12px;width:min(100%,760px);flex:0 0 auto;padding:4px;
+}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .path::before{display:none;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .path li{min-width:0;display:flex;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node{
+  min-height:84px;grid-template-columns:46px minmax(0,1fr);gap:12px;padding:11px 13px;align-items:center;
+  border:1.5px solid #62708f;border-radius:13px;background:linear-gradient(115deg,#212c47,#10172c 80%);box-shadow:0 6px 14px -10px #000;
+}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .lantern{width:46px;height:46px;border-radius:10px;padding:9px;color:var(--champagne);background:#151c31;border-color:#55617f;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card{display:flex;flex-direction:column;gap:3px;min-width:0;border:0;background:none;box-shadow:none;padding:0;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card small{display:none;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card b{font-family:var(--font-ui);font-size:19px;font-weight:800;color:var(--ivory);line-height:1.3;word-break:keep-all;overflow-wrap:anywhere;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card span{font-size:14px;color:#D0D6E8;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere;}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node:is(:focus-visible,.cursor){border-color:var(--cursor);outline:3px solid var(--cursor);outline-offset:2px;background:linear-gradient(115deg,#333c55,#1b2236);}
+#scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node.lit .lantern{background:var(--champagne);color:#302512;box-shadow:none;}
+#scene-menu[data-screen="menu"] .title-art{display:grid;grid-template-columns:94px auto;grid-template-rows:auto auto;justify-content:center;column-gap:12px;text-align:left;align-items:center;}
+#scene-menu[data-screen="menu"] #castle{grid-column:1;grid-row:1/3;width:94px;height:auto;max-height:none;}
+#scene-menu[data-screen="menu"] .logo-en{grid-column:2;grid-row:1;align-self:end;font-size:14px;text-indent:0;}
+#scene-menu[data-screen="menu"] .logo{grid-column:2;grid-row:2;align-self:start;font-size:32px;}
+#scene-menu[data-screen="menu"] .rule{display:none;}
+#scene-menu[data-screen="menu"] .status{padding:5px 13px;max-width:100%;font-size:15px;}
+@media(min-width:1000px){
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"]{
+    display:grid;grid-template-columns:minmax(220px,310px) minmax(0,740px);
+    grid-template-rows:auto auto;align-content:safe center;align-items:center;justify-content:center;column-gap:clamp(24px,4vw,64px);row-gap:12px;
+  }
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] #titleArt{
+    grid-column:1;grid-row:1/3;display:flex;flex-direction:column;text-align:center;gap:5px;
+  }
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] #castle{width:min(100%,300px);max-height:26dvh;}
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] .logo-en{align-self:center;font-size:18px;}
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] .logo{align-self:center;font-size:48px;}
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] .status{grid-column:2;grid-row:1;justify-self:start;}
+  .stage:not(:has(> .pinwrap.show)) #scene-menu[data-screen="menu"] .path{grid-column:2;grid-row:2;width:100%;}
+}
+@media(max-height:700px) and (min-width:600px){
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node{min-height:72px;padding:9px 12px;}
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .path{gap:10px;}
+}
+@media(max-width:599px){
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]){gap:8px;padding:8px 4px;}
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .path{gap:10px;}
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node{min-height:104px;grid-template-columns:1fr;gap:6px;padding:10px;align-content:start;}
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .lantern{width:30px;height:30px;padding:5px;border-radius:8px;}
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card b{font-size:17px;}
+}
+@media(max-width:339px){
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .path{--menu-cols:1;}
+  #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node{grid-template-columns:36px minmax(0,1fr);min-height:72px;align-content:center;}
+}
+.large-text #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card b{font-size:26px;}
+.large-text #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card span,.large-text #scene-menu[data-screen="menu"] .status{font-size:20px;}
+.high-contrast #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node{background:#000;border-color:#fff;}
+.high-contrast #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node .card :is(b,span){color:white;}
+.high-contrast #scene-menu:is([data-screen="menu"],[data-screen="lessons"],[data-screen="special"],[data-screen="settings"],[data-screen="cpu"],[data-screen="resume"],[data-screen="newConfirm"]) .node:is(:focus-visible,.cursor){border-color:var(--cursor);outline-color:var(--cursor);}
