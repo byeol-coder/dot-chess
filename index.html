@@ -332,6 +332,53 @@ background:linear-gradient(var(--c),var(--c)) top left/var(--len) var(--th),line
   .stage:has(> .pinwrap.show) > .controls{order:2;flex:0 0 auto;}
 }
 
+/* Compact controller: six tactile controls, separate secondary actions. */
+.pinpad{display:flex;flex-direction:column;gap:8px;}
+.pinpad .line,.pinpad .braille-code,.pinpad .cap{margin-top:0;}
+.pinpad .cap{margin-top:4px;}
+.padkeys{display:flex;flex-direction:column;gap:6px;margin:0;}
+.padkeys-main,.padkeys-extra{display:grid;gap:4px;}
+.padkeys-main{grid-template-columns:repeat(3,minmax(0,1fr));}
+.padkeys-extra{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:6px;border-top:1px solid #c5cada;}
+.padkeys-extra button{background:#e6e9f3;color:#18213d;border:1px solid #c3cadf;}
+.padkeys-extra button:last-child:nth-child(odd){grid-column:span 2;}
+.stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .pin-preview{display:none;}
+@media(min-width:1180px){
+  /* Two players flank a shared board rather than stacking their displays. */
+  .stage:has(> .pinwrap.show .pinpad:nth-child(2)){
+    grid-template-columns:clamp(190px,16vw,250px) minmax(0,1fr) clamp(190px,16vw,250px);
+    gap:12px 16px;
+  }
+  .stage > .pinwrap.show:has(.pinpad:nth-child(2)){display:contents;}
+  .stage > .pinwrap.show:has(.pinpad:nth-child(2)) .pinpad{
+    align-self:start;grid-row:1 / 3;background:rgba(255,255,255,.97);border-radius:12px;padding:12px;
+    max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 8px 20px -8px #0008;
+  }
+  .stage > .pinwrap.show:has(.pinpad:nth-child(2)) .pinpad[data-no="1"]{grid-column:1;}
+  .stage > .pinwrap.show:has(.pinpad:nth-child(2)) .pinpad[data-no="2"]{grid-column:3;border:0;padding:12px;}
+}
+/* Prefer a single viewport for desktop play, even with the large-board option. */
+@media(min-width:900px) and (min-height:680px){
+  .large-board .stage:has(> .pinwrap.show),.large-text .stage:has(> .pinwrap.show){grid-template-rows:minmax(0,1fr) auto;align-content:stretch;}
+  .large-board .stage #scene-play,.large-text .stage #scene-play{flex:1 1 auto;min-height:0;}
+  .large-board #scene-play .board-area,.large-text #scene-play .board-area{flex:1 1 auto;min-height:0!important;container-type:size;}
+  .large-board .stage #scene-play .board-wrap,.large-board.large-text .stage #scene-play .board-wrap{--side:min(100cqw - 34px,100cqh - 28px,760px);}
+  .large-text:not(.large-board) .stage #scene-play .board-wrap{--side:min(100cqw - 34px,100cqh - 28px,520px);}
+}
+@media(max-width:899px){
+  .stage > .pinwrap.show .pinpad:only-child{
+    display:grid;grid-template-columns:minmax(104px,40%) minmax(0,1fr);
+    grid-template-areas:"info info" "preview keys";align-items:start;gap:8px;
+  }
+  .stage > .pinwrap.show .pinpad:only-child .pin-info{grid-area:info;}
+  .stage > .pinwrap.show .pinpad:only-child .pin-preview{grid-area:preview;}
+  .stage > .pinwrap.show .pinpad:only-child .padkeys{grid-area:keys;}
+  .stage > .pinwrap.show .pinpad:only-child .padkeys button{min-height:40px;}
+  .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) > .pinwrap.show .pinpad:only-child{grid-template-columns:1fr;grid-template-areas:"info" "keys";}
+  .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .padkeys-extra{grid-template-columns:repeat(4,minmax(0,1fr));}
+  .stage:has(#scene-menu:not([hidden]) #lessonVisual:not([hidden])) .padkeys-extra button:last-child:nth-child(odd){grid-column:span 1;}
+}
+
 </style>
 </head>
 <body>
@@ -2241,7 +2288,7 @@ const BRAILLE_GUIDE='20셀 영문: my 내 차례, op 상대 차례; 좌표 e4; w
 function settingsItems(inGame=false){
   const opts=[
     ['contrast','contrast','고대비',prefs.contrast?'켜짐':'꺼짐','검은 배경과 밝은 판 경계를 사용해요.'],
-    ['largeBoard','board size','큰 체스판',prefs.largeBoard?'켜짐':'꺼짐','최대 760픽셀, 필요한 경우 스크롤해요.'],
+    ['largeBoard','board size','큰 체스판',prefs.largeBoard?'켜짐':'꺼짐','최대 760픽셀, 화면 크기에 맞추고 필요하면 스크롤해요.'],
     ['largeText','text size','큰 글씨',prefs.largeText?'켜짐':'꺼짐','안내와 버튼, 20셀 원문을 확대해요.'],
     ['reduce','motion','연출 줄이기',prefs.reduce?'켜짐':'꺼짐','애니메이션과 인트로 연출을 줄여요. 시스템 설정도 적용돼요.'],
     ['voice','voice','음성 안내',prefs.voice==='tts'?'게임 음성':'스크린리더','스크린리더 모드에서는 게임 음성을 끄고 상태를 읽도록 해요.'],
@@ -2541,11 +2588,11 @@ function pushPads() {
 function buildPins() {
   const seats=session?session.seats:[{no:1}],two=seats.length===2;
   const keys = [['LEFT','◀','','왼쪽'],['SELECT','F1','main','선택'],['RIGHT','▶','','오른쪽'],['BACK','F2','','취소 또는 메뉴'],['UP','F3 ↑','','위'],['DOWN','F4 ↓','','아래'],['STATUS','현황','','현황'],['GAME_MENU','메뉴','','게임 메뉴'],['BOARD','판 읽기','','판 전체 듣기'],...((session||screen==='tutorial'||screen==='specialPractice')?[['ZOOM','판 보기','','4×4, 8×8, 2×2 보기 전환']]:[])];
-  $('pinwrap').innerHTML = seats.map(({ no }) => `<div class="pinpad" data-no="${no}">
-      <canvas id="pin${no}" width="${PAD_W * 6}" height="${PAD_H * 6}" aria-hidden="true"></canvas>
-      <div class="line" id="pinLine${no}"></div><div class="braille-code" id="pinCode${no}" aria-label="20셀 점자 줄의 원문"></div>
-      <div class="padkeys">${keys.map(([cmd,label,cls,name])=>`<button type="button" class="${cls}" data-seat="P${no}" data-cmd="${cmd}" aria-label="${two ? no+'P ' : ''}닷패드 ${name} 키">${label}</button>`).join('')}</div>
-      <div class="cap">${two?no+'P ':''}핀 출력 (60×40)</div></div>`).join('');
+  const keyButton=(no,[cmd,label,cls,name])=>'<button type="button" class="'+cls+'" data-seat="P'+no+'" data-cmd="'+cmd+'" aria-label="'+(two?no+'P ':'')+'닷패드 '+name+' 키">'+label+'</button>';
+  $('pinwrap').innerHTML = seats.map(({no})=>'<div class="pinpad" data-no="'+no+'" role="group" aria-label="'+(two?no+'P ':'')+'닷패드 조작 패널">'+
+    '<div class="pin-preview"><canvas id="pin'+no+'" width="'+PAD_W*6+'" height="'+PAD_H*6+'" aria-hidden="true"></canvas><div class="cap">'+(two?no+'P ':'')+'핀 출력 (60×40)</div></div>'+
+    '<div class="pin-info"><div class="line" id="pinLine'+no+'"></div><div class="braille-code" id="pinCode'+no+'" aria-label="20셀 점자 줄의 원문"></div></div>'+
+    '<div class="padkeys"><div class="padkeys-main">'+keys.slice(0,6).map(k=>keyButton(no,k)).join('')+'</div><div class="padkeys-extra">'+keys.slice(6).map(k=>keyButton(no,k)).join('')+'</div></div></div>').join('');
 }
 function drawFrame(cv,hex) {
   const g=cv.getContext('2d'),frame=fromDtmsHex(hex),gap=cv.width/PAD_W;
