@@ -86,12 +86,12 @@ export function monarchKey(k, keyCode, detail, KeyCodes) {
   return { keyCode, dir, pad };
 }
 
-async function ask(path, init) {
+async function ask(path, init, acceptEmpty=false) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 3000);
   try {
     const res = await fetch(DOT_TUNES_BASE + path, { credentials: 'omit', signal: ctl.signal, ...init });
-    return res.ok ? await res.json() : null;
+    return res.ok ? (acceptEmpty?true:await res.json()) : null;
   } catch (e) {
     return null; // Dot Tunes 가 없으면 여기로 온다 — 조용히 넘어간다
   } finally {
@@ -124,14 +124,14 @@ const fit = (hex, cells) => {
  * Dot Tunes 가 없으면 null.
  * @returns {Promise<null | { devices, send(graphicHex, textHex), allUp(), allDown(), status(), close() }>}
  */
-export async function openDotTunes({ onKey, onDevices, onTap } = {}) {
+export async function openDotTunes({ onKey, onDevices, onTap, isActive=()=>true } = {}) {
   const first = await ask('/connect');
   if (!first || first.app !== 'dot-tunes') return null;
 
   let devices = first.devices || [];
-  let closed = false;
+  let closed = false,revision=0;
   const setDevices = (d) => {
-    const before = new Set(devices.map((x) => x.address));
+    revision++;const before = new Set(devices.map((x) => x.address));
     devices = d || [];
     // 다시 붙은 닷패드에는 그 닷패드의 마지막 화면을 다시 보낸다 (주소가 같으면 같은 닷패드)
     for (const x of devices) if (!before.has(x.address)) resend(x.address);
@@ -141,21 +141,21 @@ export async function openDotTunes({ onKey, onDevices, onTap } = {}) {
   const es = new EventSource(DOT_TUNES_BASE + '/events');
   es.addEventListener('devices', (e) => { try { setDevices(JSON.parse(e.data).devices); } catch (_) {} });
   es.addEventListener('tap', (e) => {
-    try { const t = JSON.parse(e.data); if (!closed && onTap) onTap(t); } catch (_) {}
+    try { const t = JSON.parse(e.data); if (!closed && isActive() && onTap) onTap(t); } catch (_) {}
   });
   es.addEventListener('key', (e) => {
     try {
       const k = JSON.parse(e.data);
-      if (closed || !onKey || isRawKey(k.keyCode)) return;
+      if (closed || !isActive() || !onKey || isRawKey(k.keyCode)) return;
       onKey(k.keyCode, k.detail || '', k);
     } catch (_) {}
   });
   // 다시 붙으면(Dot Tunes 재시작 등) 목록을 새로 받는다. 끊기면 브라우저가 알아서 다시 붙는다(retry 2000).
   const refreshDevices = async () => {
     if(closed) return 'gone';
-    const r=await ask('/connect');
+    const started=revision;const r=await ask('/connect');
     if(closed||!r||r.app!=='dot-tunes') return 'gone';
-    setDevices(r.devices); return devices.length?'ok':'waiting';
+    if(started===revision)setDevices(r.devices); return devices.length?'ok':'waiting';
   };
   es.onopen = refreshDevices;
   // 일부 연결 변경 이벤트가 누락되어도 SSE가 살아 있으면 목록을 다시 확인한다.
@@ -168,16 +168,18 @@ export async function openDotTunes({ onKey, onDevices, onTap } = {}) {
   const screens = new Map(); // key → { g, t, dirty }
   let inFlight = false;
   async function pump() {
-    if (inFlight || closed) return;
+    if (inFlight || closed || !isActive()) return;
     let key = null, scr = null;
-    for (const [k, v] of screens) if (v.dirty) { key = k; scr = v; break; }
+    for (const [k, v] of screens) if (v.dirty && (!k || devices.some(d=>d.address===k))) { key = k; scr = v; break; }
     if (!scr) return;
-    scr.dirty = false; inFlight = true;
+    scr.dirty = false; inFlight = true; const sentRevision=scr.rev;
     const s = sizes(key);
     const body = { SENDER: 'CANVAS', TYPE: 'PRINT_DOTPAD', GRAPHIC_HEX: fit(scr.g, s.g), TEXT_HEX: fit(scr.t, s.t) };
     if (key) body.TARGETS = [key];
     try {
-      await ask('/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const ok=await ask('/send', { method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},true);
+      if(!ok&&!closed&&scr.rev===sentRevision&&scr.retries<2){scr.retries++;setTimeout(()=>{if(!closed&&scr.rev===sentRevision){scr.dirty=true;pump();}},200*scr.retries);}
+      else if(ok&&scr.rev===sentRevision)scr.retries=0;
     } finally {
       inFlight = false;
       pump();
@@ -186,10 +188,10 @@ export async function openDotTunes({ onKey, onDevices, onTap } = {}) {
   function update(key, graphicHex, textHex) {
     if (closed) return;
     let scr = screens.get(key);
-    if (!scr) { scr = { g: '', t: '', dirty: false }; screens.set(key, scr); } // 처음엔 빈 화면(전부 0) 위에 덮는다
+    if (!scr) { scr = { g: '', t: '', dirty: false,rev:0,retries:0 }; screens.set(key, scr); } // 처음엔 빈 화면(전부 0) 위에 덮는다
     if (graphicHex != null) scr.g = graphicHex;
     if (textHex != null) scr.t = textHex;
-    scr.dirty = true;
+    scr.rev++;scr.retries=0;scr.dirty = true;
     if (!inFlight) queueMicrotask(pump);
   }
   const send = (graphicHex, textHex) => update('', graphicHex, textHex);
@@ -197,7 +199,7 @@ export async function openDotTunes({ onKey, onDevices, onTap } = {}) {
   const sendTo = (address, graphicHex, textHex) => update(String(address || ''), graphicHex, textHex);
   function resend(address) {
     const scr = screens.get(address);
-    if (scr && !closed) { scr.dirty = true; if (!inFlight) queueMicrotask(pump); }
+    if (scr && !closed) { scr.rev++;scr.retries=0;scr.dirty = true; if (!inFlight) queueMicrotask(pump); }
   }
   // 전체 보내기('')는 닷패드 크기(600자)로 낸다 — 모나크는 600자를 가운데에 놓고, 닷패드에는 960자가 가지 않는다.
   const sizes = (address) => {
@@ -236,7 +238,7 @@ export async function openDotTunes({ onKey, onDevices, onTap } = {}) {
  * - 키 콜백은 SDK 와 같은 (device, keyCode, detail) 로 부른다. device.address 로 어느 닷패드의 키인지 안다.
  * @returns {Promise<null | object>}
  */
-export async function openDotTunesSdk({ DataCodes }) {
+export async function openDotTunesSdk({ DataCodes, isActive=()=>true }) {
   let msgCb = null, keyCb = null, wasOn = false;
   const listeners = new Set(); // 닷패드 목록이 바뀔 때마다 (여러 대를 쓰는 게임용)
   const emit = (devs) => {
@@ -248,6 +250,7 @@ export async function openDotTunesSdk({ DataCodes }) {
   };
   const tapListeners = new Set();
   const link = await openDotTunes({
+    isActive,
     onKey: (keyCode, detail, k) => { if (keyCb) keyCb(k, keyCode, detail); },
     onDevices: emit,
     onTap: (t) => { for (const fn of tapListeners) { try { fn(t); } catch (_) {} } },
